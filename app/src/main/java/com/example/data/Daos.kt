@@ -158,3 +158,48 @@ interface PipelineDao {
     @Query("DELETE FROM pipelines WHERE id = :id")
     suspend fun deleteById(id: Long)
 }
+
+@Dao
+interface MediaAssetDao {
+    @Query("SELECT * FROM media_assets ORDER BY isLiveStream DESC, addedAtMillis DESC, id DESC")
+    fun observeAll(): Flow<List<MediaAssetEntity>>
+
+    @Query("SELECT COUNT(*) FROM media_assets")
+    suspend fun count(): Int
+
+    @Query("SELECT uri FROM media_assets")
+    suspend fun getAllUris(): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entity: MediaAssetEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(entities: List<MediaAssetEntity>)
+
+    @Query("DELETE FROM media_assets WHERE id = :id")
+    suspend fun deleteById(id: Long)
+}
+
+@Dao
+interface ContentFeedSourceDao {
+    @Query("SELECT * FROM content_feed_sources ORDER BY id ASC")
+    fun observeAll(): Flow<List<ContentFeedSourceEntity>>
+
+    @Query("SELECT COUNT(*) FROM content_feed_sources")
+    suspend fun count(): Int
+
+    @Query("SELECT feedUrl FROM content_feed_sources")
+    suspend fun getAllUrls(): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entity: ContentFeedSourceEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(entities: List<ContentFeedSourceEntity>)
+
+    @Query("UPDATE content_feed_sources SET lastFetchedMillis = :fetchedAt, lastStatus = :status WHERE id = :id")
+    suspend fun updateFetchStatus(id: Long, fetchedAt: Long, status: String)
+
+    @Query("DELETE FROM content_feed_sources WHERE id = :id")
+    suspend fun deleteById(id: Long)
+}

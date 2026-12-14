@@ -16,9 +16,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BankRailEntity::class,
         RailOperationLogEntity::class,
         PaymentLedgerEntity::class,
-        PipelineEntity::class
+        PipelineEntity::class,
+        MediaAssetEntity::class,
+        ContentFeedSourceEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -30,6 +32,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun railOperationLogDao(): RailOperationLogDao
     abstract fun paymentLedgerDao(): PaymentLedgerDao
     abstract fun pipelineDao(): PipelineDao
+    abstract fun mediaAssetDao(): MediaAssetDao
+    abstract fun contentFeedSourceDao(): ContentFeedSourceDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -159,6 +163,39 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS media_assets (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        title TEXT NOT NULL,
+                        mediaKind TEXT NOT NULL,
+                        uri TEXT NOT NULL,
+                        mimeType TEXT NOT NULL,
+                        sourceLabel TEXT NOT NULL,
+                        sizeOrDurationText TEXT NOT NULL,
+                        sha256Digest TEXT NOT NULL,
+                        isLiveStream INTEGER NOT NULL,
+                        addedAtMillis INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS content_feed_sources (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        name TEXT NOT NULL,
+                        feedUrl TEXT NOT NULL,
+                        category TEXT NOT NULL,
+                        lastFetchedMillis INTEGER NOT NULL,
+                        lastStatus TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -169,7 +206,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "isd_extension.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { instance = it }

@@ -4,6 +4,9 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.example.domain.BankRailAccount
 import com.example.domain.ChainSpec
+import com.example.domain.ContentFeedSource
+import com.example.domain.MediaAssetItem
+import com.example.domain.MediaAssetKind
 import com.example.domain.PaymentLedgerEntry
 import com.example.domain.PipelineEntry
 import com.example.domain.RailOperationLog
@@ -238,5 +241,51 @@ data class PipelineEntity(
         lastRunHash = lastRunHash,
         lastSummary = lastSummary,
         updatedAtMillis = updatedAtMillis
+    )
+}
+
+@Entity(tableName = "media_assets")
+data class MediaAssetEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val title: String,
+    val mediaKind: String,
+    val uri: String,
+    val mimeType: String,
+    val sourceLabel: String,
+    val sizeOrDurationText: String,
+    val sha256Digest: String,
+    val isLiveStream: Boolean,
+    val addedAtMillis: Long
+) {
+    fun toDomain(): MediaAssetItem = MediaAssetItem(
+        id = id,
+        title = title,
+        mediaKind = runCatching { MediaAssetKind.valueOf(mediaKind) }.getOrDefault(MediaAssetKind.DOCUMENT),
+        uri = uri,
+        mimeType = mimeType,
+        sourceLabel = sourceLabel,
+        sizeOrDurationText = sizeOrDurationText,
+        sha256Digest = sha256Digest,
+        isLiveStream = isLiveStream,
+        addedAtMillis = addedAtMillis
+    )
+}
+
+@Entity(tableName = "content_feed_sources")
+data class ContentFeedSourceEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    val feedUrl: String,
+    val category: String,
+    val lastFetchedMillis: Long,
+    val lastStatus: String
+) {
+    fun toDomain(): ContentFeedSource = ContentFeedSource(
+        id = id,
+        name = name,
+        feedUrl = feedUrl,
+        category = category,
+        lastFetchedMillis = lastFetchedMillis,
+        lastStatus = lastStatus
     )
 }

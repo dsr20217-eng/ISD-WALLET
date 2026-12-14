@@ -5,8 +5,16 @@
     <string name="nav_services">Services</string>
     <string name="nav_wallets">Wallets</string>
     <string name="nav_markets">Markets</string>
+    <string name="nav_media">Media</string>
     <string name="nav_catalog">Catalog</string>
     <string name="nav_profiles">Profiles</string>
+
+    <!-- Media & Content Studio Screen -->
+    <string name="media_title">Content &amp; Media Studio</string>
+    <string name="media_subtitle">Real-time Media3 HLS/DASH/Audio streaming, 15s live RSS feeds &amp; zero-permission vault</string>
+    <string name="media_tab_player">Live Player</string>
+    <string name="media_tab_content">Live Content</string>
+    <string name="media_tab_vault">Media Vault</string>
 
     <!-- Services & Genisis Hub Connectors Screen -->
     <string name="services_title">USD Hub &amp; Connectors</string>

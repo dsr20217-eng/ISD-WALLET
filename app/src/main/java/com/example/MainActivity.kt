@@ -21,14 +21,18 @@ import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Podcasts
 import androidx.compose.material.icons.outlined.ShowChart
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -38,6 +42,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,8 +63,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.ui.ExtensionViewModel
+import com.example.ui.MediaViewModel
 import com.example.ui.screens.CatalogScreen
 import com.example.ui.screens.MarketsScreen
+import com.example.ui.screens.MediaStudioScreen
 import com.example.ui.screens.ProfilesScreen
 import com.example.ui.screens.ServicesScreen
 import com.example.ui.screens.WalletsRailsScreen
@@ -66,6 +75,7 @@ import com.example.ui.theme.ISDExtensionTheme
 const val ROUTE_SERVICES = "services"
 const val ROUTE_WALLETS = "wallets"
 const val ROUTE_MARKETS = "markets"
+const val ROUTE_MEDIA = "media"
 const val ROUTE_CATALOG = "catalog"
 const val ROUTE_PROFILES = "profiles"
 
@@ -100,6 +110,13 @@ private val destinations = listOf(
         testTag = "nav_tab_markets"
     ),
     NavDestination(
+        route = ROUTE_MEDIA,
+        labelRes = R.string.nav_media,
+        selectedIcon = Icons.Filled.Podcasts,
+        unselectedIcon = Icons.Outlined.Podcasts,
+        testTag = "nav_tab_media"
+    ),
+    NavDestination(
         route = ROUTE_CATALOG,
         labelRes = R.string.nav_catalog,
         selectedIcon = Icons.Filled.MenuBook,
@@ -127,11 +144,14 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun IsdExtensionApp(
-    viewModel: ExtensionViewModel = viewModel()
+    viewModel: ExtensionViewModel = viewModel(),
+    mediaViewModel: MediaViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val mediaUiState by mediaViewModel.uiState.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: ROUTE_SERVICES
@@ -142,6 +162,14 @@ fun IsdExtensionApp(
         if (message != null) {
             snackbarHostState.showSnackbar(message)
             viewModel.consumeSnackbar()
+        }
+    }
+
+    LaunchedEffect(mediaUiState.statusMessage) {
+        val message = mediaUiState.statusMessage
+        if (message != null) {
+            snackbarHostState.showSnackbar(message)
+            mediaViewModel.consumeStatus()
         }
     }
 
@@ -161,6 +189,31 @@ fun IsdExtensionApp(
         Scaffold(
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            topBar = {
+                if (!useRail) {
+                    TopAppBar(
+                        title = { Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge) },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.surface
+                        ),
+                        actions = {
+                            TextButton(
+                                onClick = { navigateTo(ROUTE_PROFILES) },
+                                modifier = Modifier.testTag("topbar_profiles_button")
+                            ) {
+                                Icon(
+                                    imageVector = if (currentRoute == ROUTE_PROFILES) Icons.Filled.AccountTree else Icons.Outlined.AccountTree,
+                                    contentDescription = stringResource(R.string.nav_profiles)
+                                )
+                                Text(
+                                    text = " Config",
+                                    color = if (currentRoute == ROUTE_PROFILES) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    )
+                }
+            },
             floatingActionButton = {
                 if (currentRoute == ROUTE_SERVICES) {
                     FloatingActionButton(
@@ -182,7 +235,7 @@ fun IsdExtensionApp(
                         windowInsets = WindowInsets.navigationBars,
                         containerColor = MaterialTheme.colorScheme.surface
                     ) {
-                        destinations.forEach { dest ->
+                        destinations.filter { it.route != ROUTE_PROFILES }.forEach { dest ->
                             val selected = currentRoute == dest.route
                             NavigationBarItem(
                                 selected = selected,
@@ -317,6 +370,34 @@ fun IsdExtensionApp(
                                 onRefreshMempool = viewModel::refreshBitcoinMempool,
                                 onToggleLiveStream = viewModel::toggleLiveStream,
                                 onQueryChainTelemetry = viewModel::queryChainTelemetry
+                            )
+                        }
+                        composable(ROUTE_MEDIA) {
+                            MediaStudioScreen(
+                                uiState = mediaUiState,
+                                onSelectStream = mediaViewModel::selectStreamForPlayback,
+                                onTelemetryUpdate = mediaViewModel::updatePlayerTelemetry,
+                                onDeleteMediaAsset = mediaViewModel::deleteMediaAsset,
+                                onOpenStreamForm = mediaViewModel::openStreamForm,
+                                onDismissStreamForm = mediaViewModel::dismissStreamForm,
+                                onUpdateStreamForm = mediaViewModel::updateStreamForm,
+                                onSaveCustomStream = mediaViewModel::saveCustomStream,
+                                onRefreshFeeds = mediaViewModel::refreshAllFeeds,
+                                onToggleLiveSync = mediaViewModel::toggleLiveContentAutoSync,
+                                onSearchQueryChange = mediaViewModel::updateSearchQuery,
+                                onSelectCategory = mediaViewModel::selectCategory,
+                                onSelectArticle = mediaViewModel::selectArticle,
+                                onPlayArticleEnclosure = mediaViewModel::playArticleEnclosure,
+                                onOpenFeedForm = mediaViewModel::openFeedForm,
+                                onDismissFeedForm = mediaViewModel::dismissFeedForm,
+                                onUpdateFeedForm = mediaViewModel::updateFeedForm,
+                                onSaveFeedSource = mediaViewModel::saveContentFeed,
+                                onDeleteFeedSource = mediaViewModel::deleteContentFeed,
+                                onAttachVisualMedia = mediaViewModel::attachVisualMedia,
+                                onAttachDocumentOrMedia = mediaViewModel::attachDocumentOrAudioVideo,
+                                onAttachDirectoryTree = mediaViewModel::attachDirectoryTree,
+                                onInspectAsset = mediaViewModel::inspectAsset,
+                                onShowMessage = mediaViewModel::showStatus
                             )
                         }
                         composable(ROUTE_CATALOG) {
