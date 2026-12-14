@@ -1,0 +1,298 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountTree
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Hub
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.outlined.Hub
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.example.ui.ExtensionViewModel
+import com.example.ui.screens.CatalogScreen
+import com.example.ui.screens.ProfilesScreen
+import com.example.ui.screens.SecurityScreen
+import com.example.ui.screens.ServicesScreen
+import com.example.ui.theme.ISDExtensionTheme
+
+const val ROUTE_SERVICES = "services"
+const val ROUTE_CATALOG = "catalog"
+const val ROUTE_PROFILES = "profiles"
+const val ROUTE_SECURITY = "security"
+
+private data class NavDestination(
+    val route: String,
+    val labelRes: Int,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val testTag: String
+)
+
+private val destinations = listOf(
+    NavDestination(
+        route = ROUTE_SERVICES,
+        labelRes = R.string.nav_services,
+        selectedIcon = Icons.Filled.Hub,
+        unselectedIcon = Icons.Outlined.Hub,
+        testTag = "nav_tab_services"
+    ),
+    NavDestination(
+        route = ROUTE_CATALOG,
+        labelRes = R.string.nav_catalog,
+        selectedIcon = Icons.Filled.MenuBook,
+        unselectedIcon = Icons.Outlined.MenuBook,
+        testTag = "nav_tab_catalog"
+    ),
+    NavDestination(
+        route = ROUTE_PROFILES,
+        labelRes = R.string.nav_profiles,
+        selectedIcon = Icons.Filled.AccountTree,
+        unselectedIcon = Icons.Outlined.AccountTree,
+        testTag = "nav_tab_profiles"
+    ),
+    NavDestination(
+        route = ROUTE_SECURITY,
+        labelRes = R.string.nav_security,
+        selectedIcon = Icons.Filled.Shield,
+        unselectedIcon = Icons.Outlined.Shield,
+        testTag = "nav_tab_security"
+    )
+)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            ISDExtensionTheme {
+                IsdExtensionApp()
+            }
+        }
+    }
+}
+
+@Composable
+fun IsdExtensionApp(
+    viewModel: ExtensionViewModel = viewModel()
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route ?: ROUTE_SERVICES
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(uiState.snackbarMessage) {
+        val message = uiState.snackbarMessage
+        if (message != null) {
+            snackbarHostState.showSnackbar(message)
+            viewModel.consumeSnackbar()
+        }
+    }
+
+    val navigateTo: (String) -> Unit = { route ->
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useRail = maxWidth >= 600.dp
+
+        Scaffold(
+            contentWindowInsets = WindowInsets.safeDrawing,
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            floatingActionButton = {
+                if (currentRoute == ROUTE_SERVICES) {
+                    FloatingActionButton(
+                        onClick = viewModel::openAddServiceForm,
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.testTag("add_service_fab")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = stringResource(R.string.services_add_cd)
+                        )
+                    }
+                }
+            },
+            bottomBar = {
+                if (!useRail) {
+                    NavigationBar(
+                        windowInsets = WindowInsets.navigationBars,
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ) {
+                        destinations.forEach { dest ->
+                            val selected = currentRoute == dest.route
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { navigateTo(dest.route) },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                        contentDescription = stringResource(dest.labelRes)
+                                    )
+                                },
+                                label = { Text(stringResource(dest.labelRes)) },
+                                modifier = Modifier.testTag(dest.testTag)
+                            )
+                        }
+                    }
+                }
+            }
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                if (useRail) {
+                    NavigationRail(
+                        modifier = Modifier.fillMaxHeight(),
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ) {
+                        Spacer(Modifier.weight(1f))
+                        destinations.forEach { dest ->
+                            val selected = currentRoute == dest.route
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { navigateTo(dest.route) },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                        contentDescription = stringResource(dest.labelRes)
+                                    )
+                                },
+                                label = { Text(stringResource(dest.labelRes)) },
+                                modifier = Modifier.testTag(dest.testTag)
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
+
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    NavHost(
+                        navController = navController,
+                        startDestination = ROUTE_SERVICES,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = 720.dp)
+                    ) {
+                        composable(ROUTE_SERVICES) {
+                            ServicesScreen(
+                                uiState = uiState,
+                                onSearchQueryChange = viewModel::updateSearchQuery,
+                                onProtocolSelected = viewModel::selectProtocol,
+                                onLinkAllConnectors = viewModel::linkAllConnectors,
+                                onToggleServiceLink = viewModel::toggleServiceLink,
+                                onNavigateToProfiles = { navigateTo(ROUTE_PROFILES) },
+                                onBuildLinkedUri = viewModel::buildLinkedUri,
+                                onOpenAddForm = viewModel::openAddServiceForm,
+                                onDismissAddForm = viewModel::dismissAddServiceForm,
+                                onFormNameChange = viewModel::updateFormName,
+                                onFormDescriptionChange = viewModel::updateFormDescription,
+                                onFormEndpointChange = viewModel::updateFormEndpoint,
+                                onFormProtocolsChange = viewModel::updateFormProtocols,
+                                onSubmitAddForm = viewModel::submitNewService,
+                                onProbeEndpoint = viewModel::probeServiceEndpoint,
+                                onDeleteService = viewModel::deleteService,
+                                onShowMessage = viewModel::showMessage
+                            )
+                        }
+                        composable(ROUTE_CATALOG) {
+                            CatalogScreen(
+                                uiState = uiState,
+                                onSearchQueryChange = viewModel::updateCatalogSearchQuery,
+                                onOpenChainEditor = viewModel::openChainEditor,
+                                onDismissChainEditor = viewModel::dismissChainEditor,
+                                onUpdateChainEditor = viewModel::updateChainEditor,
+                                onSaveChainSpec = viewModel::saveChainSpec,
+                                onDeleteChainSpec = viewModel::deleteChainSpec,
+                                onAddChainConnector = viewModel::addChainAsConnector,
+                                onShowMessage = viewModel::showMessage
+                            )
+                        }
+                        composable(ROUTE_PROFILES) {
+                            ProfilesScreen(
+                                profiles = uiState.profiles,
+                                activeProfileId = uiState.activeProfileId,
+                                services = uiState.services,
+                                onSetActiveProfile = viewModel::setActiveProfile,
+                                onCloneProfile = viewModel::cloneProfile,
+                                onDeleteClone = viewModel::deleteClone,
+                                onLinkAllToProfile = { profile ->
+                                    viewModel.setActiveProfile(profile)
+                                    viewModel.linkAllConnectors()
+                                    navigateTo(ROUTE_SERVICES)
+                                },
+                                onViewConnectors = { navigateTo(ROUTE_SERVICES) }
+                            )
+                        }
+                        composable(ROUTE_SECURITY) {
+                            SecurityScreen(
+                                onVerifyHubConnectors = {
+                                    viewModel.linkAllConnectors()
+                                    navigateTo(ROUTE_SERVICES)
+                                },
+                                onShowMessage = viewModel::showMessage
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

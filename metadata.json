@@ -1,0 +1,8 @@
+{
+  "name": "ISD Extension",
+  "description": "USD service extension directory, metadata validator, ISD node config cloner, and VaultNet security protocol inspector.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

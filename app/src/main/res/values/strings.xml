@@ -1,0 +1,87 @@
+<resources>
+    <string name="app_name">ISD Extension</string>
+
+    <!-- Navigation -->
+    <string name="nav_services">Services</string>
+    <string name="nav_catalog">Catalog</string>
+    <string name="nav_profiles">Profiles</string>
+    <string name="nav_security">Security</string>
+
+    <!-- Services & Genisis Hub Connectors Screen -->
+    <string name="services_title">USD Hub &amp; Connectors</string>
+    <string name="services_subtitle">Genisis Hub bridges, ISD endpoints &amp; protocol metadata</string>
+    <string name="services_search_hint">Search connectors, endpoints, or protocols…</string>
+    <string name="services_add_cd">Register Connector</string>
+    <string name="services_add_button">Register Connector</string>
+    <string name="services_empty_title">No Matching Connectors</string>
+    <string name="services_empty_body">Register a new USD service or Genisis Hub endpoint, or clear your filter.</string>
+    <string name="service_connect">Connect</string>
+    <string name="service_launch_app">Open App</string>
+    <string name="service_probe">Test</string>
+    <string name="service_link">Link</string>
+    <string name="service_linked">Linked</string>
+    <string name="service_delete">Remove Connector</string>
+    <string name="service_updated_prefix">Updated</string>
+
+    <!-- Genisis Hub Unified Bridge -->
+    <string name="hub_bridge_title">Genisis Hub Connectors</string>
+    <string name="hub_bridge_subtitle">genisis-hub.com &amp; genisis-hub-app bound to active ISD Chain 7832 profile</string>
+    <string name="hub_link_all">Link All Connectors</string>
+    <string name="hub_linking_all">Linking All…</string>
+    <string name="hub_open_web">genisis-hub.com</string>
+    <string name="hub_open_app">genisis-hub-app</string>
+
+    <!-- Catalog Screen (A-Z Chains, Tokens/NFTs, Whitepapers, Portals) -->
+    <string name="catalog_title">A–Z Protocol Catalog</string>
+    <string name="catalog_subtitle">Editable chain IDs, token/NFT specs, whitepapers &amp; external portals</string>
+    <string name="catalog_search_hint">Filter chains, symbols, specs, or portals…</string>
+    <string name="catalog_tab_chains">Chains A–Z</string>
+    <string name="catalog_tab_specs">Specs &amp; Papers</string>
+    <string name="catalog_tab_portals">Portals</string>
+    <string name="catalog_add_chain">Add Chain Spec</string>
+    <string name="catalog_add_connector">Add Connector</string>
+    <string name="catalog_open_portal">Open Portal</string>
+    <string name="catalog_portals_notice">External browser launchers only. No bank logins, wire/ACH transfers, payroll rails, or live trading run inside this app.</string>
+
+    <!-- Add Service Dialog / Sheet -->
+    <string name="add_service_title">Register Connector / Service</string>
+    <string name="field_service_name">Connector Name</string>
+    <string name="field_service_description">Description</string>
+    <string name="field_service_endpoint">Endpoint URI (https:// or genisis-hub-app://)</string>
+    <string name="field_service_protocols">Protocols (comma-separated)</string>
+    <string name="error_invalid_usd_metadata">Invalid USD metadata</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save Connector</string>
+
+    <!-- Profiles / Config Cloner Screen -->
+    <string name="profiles_title">ISD Config Profiles</string>
+    <string name="profiles_subtitle">Universal extension manifests, hub links &amp; local cloning</string>
+    <string name="profiles_clone_action">Clone Profile</string>
+    <string name="profiles_set_active">Set Active</string>
+    <string name="profiles_active_badge">ACTIVE</string>
+    <string name="profiles_link_all">Link All Connectors</string>
+    <string name="profiles_view_connectors">View Connectors</string>
+    <string name="profiles_chain_id">Chain ID</string>
+    <string name="profiles_rpc_endpoint">RPC Endpoint</string>
+    <string name="profiles_multisig">Multi-Sig Lock</string>
+    <string name="profiles_backup">Backup Enabled</string>
+    <string name="profiles_clone_feature">Clone Feature</string>
+    <string name="profiles_sandbox_notice">Metadata-only configuration inspector. No live funds, key custody, or blockchain transfers.</string>
+    <string name="profiles_delete_clone">Delete Clone</string>
+
+    <!-- Security Screen -->
+    <string name="security_title">VaultNet QSL-1.0</string>
+    <string name="security_subtitle">Defense protocols, Genisis Hub attestation &amp; version matrix</string>
+    <string name="security_protocols_heading">Defense Protocols</string>
+    <string name="security_versions_heading">Supported Versions</string>
+    <string name="security_reporting_heading">Zero-Day &amp; Vulnerability Triage</string>
+    <string name="security_sla_label">Response SLA</string>
+    <string name="security_sla_value">Within 4 hours</string>
+    <string name="security_channel_label">Channel</string>
+    <string name="security_channel_value">security@qisdhm.io</string>
+    <string name="security_audit_label">Severity Audit</string>
+    <string name="security_audit_value">token-layer.md + harmonic chain analysis</string>
+    <string name="security_report_button">Copy Report Channel</string>
+    <string name="security_verify_hub_button">Verify Hub Connectors</string>
+    <string name="security_copied_message">Copied security@qisdhm.io</string>
+</resources>

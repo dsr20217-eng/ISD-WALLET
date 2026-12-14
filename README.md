@@ -1,11 +1,14 @@
-<div align="center">
+# ISD Extension (Android)
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Android Kotlin & Jetpack Compose rewrite of `ISD-Wallet-Extension`.
 
-  <h1>Built with AI Studio</h2>
+## Features Ported
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+- **USD Services Directory**: Local Room-backed service registry (`UsdService`) with search, protocol filtering, endpoint reachability probing, external URI launching, and metadata validation (`UsdMetadataValidator` enforcing required `name`, `description`, and valid URI `endpoint`).
+- **ISD Config Profiles & Cloner**: Inspector for the ISD Universal configuration profile (`chainId: 7832`, `https://rpc.isd-blockchain.net`, multi-sig and backup flags) with local `clone-<timestamp>` profile cloning and management.
+- **VaultNet QSL-1.0 Security Inspector**: Interactive reference for defense protocols, supported version matrix (`5.1.x`, `4.0.x`), zero-day triage targets, and vulnerability reporting channel (`security@qisdhm.io`).
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## Notes & Scope
 
-</div>
+- Legacy Express/Mongoose backend endpoints were replaced with local Room database persistence (`AppDatabase`).
+- Configuration profiles operate strictly as metadata-only sandbox manifests with no live cryptocurrency custody, transfers, or exchanges.
