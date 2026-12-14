@@ -127,6 +127,18 @@ object ProtocolCatalogSeed {
             summary = "Primary Genisis Hub web portal for ISD Extension metadata and connectors."
         ),
         ExternalPortalEntry(
+            name = "Morphius USD (base44.app)",
+            category = "Ecosystem Hub",
+            url = "https://morphiususd.base44.app",
+            summary = "Morphius USD web connector & service orchestration portal."
+        ),
+        ExternalPortalEntry(
+            name = "TechBid Portal",
+            category = "Commerce & Services",
+            url = "https://techbid.com",
+            summary = "TechBid service marketplace and invoice/SKU connector portal."
+        ),
+        ExternalPortalEntry(
             name = "CoinGecko Public Market Index",
             category = "Market Explorer",
             url = "https://www.coingecko.com",
@@ -161,6 +173,30 @@ object ProtocolCatalogSeed {
             category = "Registry / WHOIS",
             url = "https://lookup.icann.org",
             summary = "Official ICANN Registration Data Access Protocol domain registry lookup."
+        ),
+        ExternalPortalEntry(
+            name = "WHOIS Lookup",
+            category = "Registry / WHOIS",
+            url = "https://www.whois.com/whois/",
+            summary = "Public WHOIS domain registration and nameserver lookup portal."
+        ),
+        ExternalPortalEntry(
+            name = "GoDaddy & Domain.com",
+            category = "Domain Registrar",
+            url = "https://www.godaddy.com",
+            summary = "Domain registration, DNS routing, and management portal."
+        ),
+        ExternalPortalEntry(
+            name = "Coinbase & Kraken Exchanges",
+            category = "Exchange Portal",
+            url = "https://www.coinbase.com",
+            summary = "Spot market access and exchange account portal."
+        ),
+        ExternalPortalEntry(
+            name = "Visa / Mastercard / Discover",
+            category = "Card Networks",
+            url = "https://developer.visa.com",
+            summary = "Global card payment network developer and integration portal."
         )
     )
 }

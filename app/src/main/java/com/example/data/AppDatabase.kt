@@ -8,14 +8,28 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [UsdServiceEntity::class, WalletConfigEntity::class, ChainSpecEntity::class],
-    version = 3,
+    entities = [
+        UsdServiceEntity::class,
+        WalletConfigEntity::class,
+        ChainSpecEntity::class,
+        WalletAccountEntity::class,
+        BankRailEntity::class,
+        RailOperationLogEntity::class,
+        PaymentLedgerEntity::class,
+        PipelineEntity::class
+    ],
+    version = 6,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun usdServiceDao(): UsdServiceDao
     abstract fun walletConfigDao(): WalletConfigDao
     abstract fun chainSpecDao(): ChainSpecDao
+    abstract fun walletAccountDao(): WalletAccountDao
+    abstract fun bankRailDao(): BankRailDao
+    abstract fun railOperationLogDao(): RailOperationLogDao
+    abstract fun paymentLedgerDao(): PaymentLedgerDao
+    abstract fun pipelineDao(): PipelineDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -46,6 +60,105 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS wallet_accounts (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        label TEXT NOT NULL,
+                        address TEXT NOT NULL,
+                        networkName TEXT NOT NULL,
+                        chainId TEXT NOT NULL,
+                        rpcUrl TEXT NOT NULL,
+                        nativeSymbol TEXT NOT NULL,
+                        lastKnownBalance TEXT NOT NULL,
+                        isLocalKeyProtected INTEGER NOT NULL,
+                        createdAtMillis INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS bank_rails (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        institutionName TEXT NOT NULL,
+                        railType TEXT NOT NULL,
+                        accountLabel TEXT NOT NULL,
+                        accountMask TEXT NOT NULL,
+                        routingCode TEXT NOT NULL,
+                        endpointUrl TEXT NOT NULL,
+                        portalUrl TEXT NOT NULL,
+                        currency TEXT NOT NULL,
+                        lastStatus TEXT NOT NULL,
+                        updatedAtMillis INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS rail_operation_logs (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        institutionName TEXT NOT NULL,
+                        operationType TEXT NOT NULL,
+                        amountUsd TEXT NOT NULL,
+                        httpStatus INTEGER,
+                        responseSummary TEXT NOT NULL,
+                        timestampMillis INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS payment_ledger (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        direction TEXT NOT NULL,
+                        railOrNetwork TEXT NOT NULL,
+                        counterparty TEXT NOT NULL,
+                        amount TEXT NOT NULL,
+                        currency TEXT NOT NULL,
+                        skuCode TEXT NOT NULL,
+                        serialNumber TEXT NOT NULL,
+                        txHash TEXT NOT NULL,
+                        receiptProofHash TEXT NOT NULL,
+                        endpointUrl TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        responsePayload TEXT NOT NULL,
+                        timestampMillis INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS pipelines (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        name TEXT NOT NULL,
+                        pipelineType TEXT NOT NULL,
+                        targetUrl TEXT NOT NULL,
+                        branchOrEnv TEXT NOT NULL,
+                        lastStatus TEXT NOT NULL,
+                        lastRunHash TEXT NOT NULL,
+                        lastSummary TEXT NOT NULL,
+                        updatedAtMillis INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE wallet_accounts ADD COLUMN contractAddress TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE wallet_accounts ADD COLUMN tokenDecimals INTEGER NOT NULL DEFAULT 18")
+                db.execSQL("ALTER TABLE bank_rails ADD COLUMN isPrimaryRail INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -56,7 +169,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "isd_extension.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { instance = it }

@@ -32,10 +32,17 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -55,85 +62,117 @@ fun ProfilesScreen(
     onDeleteClone: (String) -> Unit,
     onLinkAllToProfile: (WalletConfigProfile) -> Unit,
     onViewConnectors: () -> Unit,
+    onVerifyHubConnectors: () -> Unit,
+    onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item {
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+    var selectedSection by rememberSaveable { mutableIntStateOf(0) }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        SingleChoiceSegmentedButtonRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+        ) {
+            listOf("Config Profiles", "VaultNet QSL-1.0").forEachIndexed { idx, label ->
+                SegmentedButton(
+                    selected = selectedSection == idx,
+                    onClick = { selectedSection = idx },
+                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = 2),
+                    modifier = Modifier.testTag("profiles_security_tab_$idx")
+                ) {
+                    Text(label, maxLines = 1)
+                }
+            }
+        }
+
+        if (selectedSection == 1) {
+            SecurityScreen(
+                onVerifyHubConnectors = onVerifyHubConnectors,
+                onShowMessage = onShowMessage,
+                modifier = Modifier.weight(1f)
+            )
+            return@Column
+        }
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item {
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.AccountTree,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = stringResource(R.string.profiles_title),
+                                style = MaterialTheme.typography.headlineMedium
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.profiles_subtitle),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            item {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
+                        modifier = Modifier.padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.AccountTree,
+                            imageVector = Icons.Filled.Info,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = stringResource(R.string.profiles_title),
-                            style = MaterialTheme.typography.headlineMedium
+                            text = stringResource(R.string.profiles_sandbox_notice),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
-                    Text(
-                        text = stringResource(R.string.profiles_subtitle),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
-        }
 
-        item {
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Info,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = stringResource(R.string.profiles_sandbox_notice),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
+            items(profiles, key = { it.id }) { profile ->
+                val linkedServices = services.filter { it.linkedProfileId == profile.id }
+                ConfigProfileCard(
+                    profile = profile,
+                    isActive = profile.id == activeProfileId,
+                    linkedServices = linkedServices,
+                    onSetActive = { onSetActiveProfile(profile) },
+                    onClone = { onCloneProfile(profile) },
+                    onDeleteClone = { onDeleteClone(profile.id) },
+                    onLinkAll = { onLinkAllToProfile(profile) },
+                    onViewConnectors = onViewConnectors
+                )
             }
-        }
-
-        items(profiles, key = { it.id }) { profile ->
-            val linkedServices = services.filter { it.linkedProfileId == profile.id }
-            ConfigProfileCard(
-                profile = profile,
-                isActive = profile.id == activeProfileId,
-                linkedServices = linkedServices,
-                onSetActive = { onSetActiveProfile(profile) },
-                onClone = { onCloneProfile(profile) },
-                onDeleteClone = { onDeleteClone(profile.id) },
-                onLinkAll = { onLinkAllToProfile(profile) },
-                onViewConnectors = onViewConnectors
-            )
         }
     }
 }

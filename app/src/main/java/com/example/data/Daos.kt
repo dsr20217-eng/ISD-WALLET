@@ -65,3 +65,96 @@ interface ChainSpecDao {
     @Query("DELETE FROM chain_specs WHERE id = :id")
     suspend fun deleteById(id: Long)
 }
+
+@Dao
+interface WalletAccountDao {
+    @Query("SELECT * FROM wallet_accounts ORDER BY createdAtMillis DESC")
+    fun observeAll(): Flow<List<WalletAccountEntity>>
+
+    @Query("SELECT COUNT(*) FROM wallet_accounts")
+    suspend fun count(): Int
+
+    @Query("SELECT label FROM wallet_accounts")
+    suspend fun getAllLabels(): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entity: WalletAccountEntity): Long
+
+    @Query("UPDATE wallet_accounts SET lastKnownBalance = :balance WHERE id = :id")
+    suspend fun updateBalance(id: Long, balance: String)
+
+    @Query("DELETE FROM wallet_accounts WHERE id = :id")
+    suspend fun deleteById(id: Long)
+}
+
+@Dao
+interface BankRailDao {
+    @Query("SELECT * FROM bank_rails ORDER BY isPrimaryRail DESC, updatedAtMillis DESC")
+    fun observeAll(): Flow<List<BankRailEntity>>
+
+    @Query("SELECT COUNT(*) FROM bank_rails")
+    suspend fun count(): Int
+
+    @Query("SELECT routingCode FROM bank_rails")
+    suspend fun getAllRoutingCodes(): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entity: BankRailEntity): Long
+
+    @Query("UPDATE bank_rails SET lastStatus = :status, updatedAtMillis = :updatedAt WHERE id = :id")
+    suspend fun updateStatus(id: Long, status: String, updatedAt: Long)
+
+    @Query("UPDATE bank_rails SET isPrimaryRail = CASE WHEN id = :id THEN 1 ELSE 0 END")
+    suspend fun setPrimaryRail(id: Long)
+
+    @Query("DELETE FROM bank_rails WHERE id = :id")
+    suspend fun deleteById(id: Long)
+}
+
+@Dao
+interface RailOperationLogDao {
+    @Query("SELECT * FROM rail_operation_logs ORDER BY timestampMillis DESC LIMIT 40")
+    fun observeRecent(): Flow<List<RailOperationLogEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entity: RailOperationLogEntity): Long
+}
+
+@Dao
+interface PaymentLedgerDao {
+    @Query("SELECT * FROM payment_ledger ORDER BY timestampMillis DESC, id DESC")
+    fun observeAll(): Flow<List<PaymentLedgerEntity>>
+
+    @Query("SELECT COUNT(*) FROM payment_ledger")
+    suspend fun count(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entity: PaymentLedgerEntity): Long
+
+    @Query("DELETE FROM payment_ledger WHERE id = :id")
+    suspend fun deleteById(id: Long)
+}
+
+@Dao
+interface PipelineDao {
+    @Query("SELECT * FROM pipelines ORDER BY updatedAtMillis DESC, id DESC")
+    fun observeAll(): Flow<List<PipelineEntity>>
+
+    @Query("SELECT COUNT(*) FROM pipelines")
+    suspend fun count(): Int
+
+    @Query("SELECT targetUrl FROM pipelines")
+    suspend fun getAllTargets(): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entity: PipelineEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(entities: List<PipelineEntity>)
+
+    @Query("UPDATE pipelines SET lastStatus = :status, lastRunHash = :runHash, lastSummary = :summary, updatedAtMillis = :updatedAt WHERE id = :id")
+    suspend fun updateRun(id: Long, status: String, runHash: String, summary: String, updatedAt: Long)
+
+    @Query("DELETE FROM pipelines WHERE id = :id")
+    suspend fun deleteById(id: Long)
+}

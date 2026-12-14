@@ -6,20 +6,34 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AppDatabase
 import com.example.data.ExtensionRepository
+import com.example.data.LocalWalletKeyManager
+import com.example.domain.BankRailAccount
+import com.example.domain.BitcoinMempoolSnapshot
 import com.example.domain.ChainSpec
 import com.example.domain.EndpointProbeState
+import com.example.domain.FinancialDirectoryCatalog
+import com.example.domain.InstitutionTemplate
+import com.example.domain.MarketAssetTicker
+import com.example.domain.PaymentLedgerEntry
+import com.example.domain.PipelineEntry
+import com.example.domain.ProofOfReceiptHasher
+import com.example.domain.RailOperationLog
+import com.example.domain.RpcChainTelemetry
 import com.example.domain.UsdMetadataValidator
 import com.example.domain.UsdService
 import com.example.domain.UsdValidationResult
+import com.example.domain.WalletAccount
 import com.example.domain.WalletConfigProfile
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 data class AddServiceFormState(
@@ -47,6 +61,54 @@ data class ChainEditorState(
     val errorText: String? = null
 )
 
+data class WalletFormState(
+    val isOpen: Boolean = false,
+    val label: String = "",
+    val address: String = "",
+    val selectedChainIndex: Int = 0,
+    val selectedTokenPresetIndex: Int = -1,
+    val errorText: String? = null
+)
+
+data class BankRailFormState(
+    val isOpen: Boolean = false,
+    val institutionName: String = "",
+    val railType: String = "Bank ACH",
+    val accountLabel: String = "Operating Account",
+    val accountMask: String = "",
+    val routingCode: String = "",
+    val endpointUrl: String = "",
+    val portalUrl: String = "",
+    val errorText: String? = null
+)
+
+data class RailActionDialogState(
+    val rail: BankRailAccount? = null,
+    val operationType: String = "DEPOSIT",
+    val amountUsd: String = "100.00"
+)
+
+data class PipelineFormState(
+    val isOpen: Boolean = false,
+    val name: String = "",
+    val pipelineType: String = "CD_WEBHOOK",
+    val targetUrl: String = "",
+    val branchOrEnv: String = "main",
+    val errorText: String? = null
+)
+
+data class LedgerComposerState(
+    val isOpen: Boolean = false,
+    val direction: String = "OUTBOX",
+    val railOrNetwork: String = "Zelle",
+    val counterparty: String = "",
+    val amount: String = "100.00",
+    val currency: String = "USD",
+    val skuCode: String = "SKU-ISD-001",
+    val endpointUrl: String = "https://www.zellepay.com",
+    val errorText: String? = null
+)
+
 data class ExtensionUiState(
     val services: List<UsdService> = emptyList(),
     val filteredServices: List<UsdService> = emptyList(),
@@ -61,6 +123,33 @@ data class ExtensionUiState(
     val chainSpecs: List<ChainSpec> = emptyList(),
     val catalogSearchQuery: String = "",
     val chainEditor: ChainEditorState = ChainEditorState(),
+    val walletAccounts: List<WalletAccount> = emptyList(),
+    val syncingWalletIds: Set<Long> = emptySet(),
+    val walletForm: WalletFormState = WalletFormState(),
+    val bankRails: List<BankRailAccount> = emptyList(),
+    val railLogs: List<RailOperationLog> = emptyList(),
+    val runningRailIds: Set<Long> = emptySet(),
+    val bankRailForm: BankRailFormState = BankRailFormState(),
+    val railActionDialog: RailActionDialogState = RailActionDialogState(),
+    val marketTickers: List<MarketAssetTicker> = emptyList(),
+    val isMarketsLoading: Boolean = false,
+    val marketsError: String? = null,
+    val marketsSearchQuery: String = "",
+    val isLiveStreamEnabled: Boolean = true,
+    val lastLiveTickMillis: Long = 0L,
+    val selectedTelemetryChain: ChainSpec? = null,
+    val rpcTelemetry: RpcChainTelemetry? = null,
+    val isTelemetryLoading: Boolean = false,
+    val bitcoinMempool: BitcoinMempoolSnapshot? = null,
+    val isMempoolLoading: Boolean = false,
+    val pipelines: List<PipelineEntry> = emptyList(),
+    val runningPipelineIds: Set<Long> = emptySet(),
+    val pipelineForm: PipelineFormState = PipelineFormState(),
+    val ledgerEntries: List<PaymentLedgerEntry> = emptyList(),
+    val ledgerDirectionFilter: String = "ALL",
+    val dispatchingLedgerIds: Set<Long> = emptySet(),
+    val verifiedLedgerResults: Map<Long, Boolean> = emptyMap(),
+    val ledgerComposer: LedgerComposerState = LedgerComposerState(),
     val snackbarMessage: String? = null
 ) {
     val activeProfile: WalletConfigProfile?
@@ -80,6 +169,21 @@ data class ExtensionUiState(
                     it.family.lowercase().contains(q)
             }
         }
+
+    val filteredMarkets: List<MarketAssetTicker>
+        get() {
+            val q = marketsSearchQuery.trim().lowercase()
+            if (q.isEmpty()) return marketTickers
+            return marketTickers.filter {
+                it.name.lowercase().contains(q) || it.symbol.lowercase().contains(q)
+            }
+        }
+
+    val filteredLedgerEntries: List<PaymentLedgerEntry>
+        get() = when (ledgerDirectionFilter) {
+            "OUTBOX", "INBOX" -> ledgerEntries.filter { it.direction == ledgerDirectionFilter }
+            else -> ledgerEntries
+        }
 }
 
 private data class LocalUiState(
@@ -91,6 +195,28 @@ private data class LocalUiState(
     val addForm: AddServiceFormState = AddServiceFormState(),
     val catalogSearchQuery: String = "",
     val chainEditor: ChainEditorState = ChainEditorState(),
+    val syncingWalletIds: Set<Long> = emptySet(),
+    val walletForm: WalletFormState = WalletFormState(),
+    val runningRailIds: Set<Long> = emptySet(),
+    val bankRailForm: BankRailFormState = BankRailFormState(),
+    val railActionDialog: RailActionDialogState = RailActionDialogState(),
+    val marketTickers: List<MarketAssetTicker> = emptyList(),
+    val isMarketsLoading: Boolean = false,
+    val marketsError: String? = null,
+    val marketsSearchQuery: String = "",
+    val isLiveStreamEnabled: Boolean = true,
+    val lastLiveTickMillis: Long = 0L,
+    val selectedTelemetryChain: ChainSpec? = null,
+    val rpcTelemetry: RpcChainTelemetry? = null,
+    val isTelemetryLoading: Boolean = false,
+    val bitcoinMempool: BitcoinMempoolSnapshot? = null,
+    val isMempoolLoading: Boolean = false,
+    val runningPipelineIds: Set<Long> = emptySet(),
+    val pipelineForm: PipelineFormState = PipelineFormState(),
+    val ledgerDirectionFilter: String = "ALL",
+    val dispatchingLedgerIds: Set<Long> = emptySet(),
+    val verifiedLedgerResults: Map<Long, Boolean> = emptyMap(),
+    val ledgerComposer: LedgerComposerState = LedgerComposerState(),
     val snackbarMessage: String? = null
 )
 
@@ -105,19 +231,47 @@ class ExtensionViewModel(application: Application) : AndroidViewModel(applicatio
         repository = ExtensionRepository(
             db.usdServiceDao(),
             db.walletConfigDao(),
-            db.chainSpecDao()
+            db.chainSpecDao(),
+            db.walletAccountDao(),
+            db.bankRailDao(),
+            db.railOperationLogDao(),
+            db.paymentLedgerDao(),
+            db.pipelineDao()
         )
 
         viewModelScope.launch {
-            repository.ensureSeeded()
+            val primaryAddress = LocalWalletKeyManager.getOrCreatePrimaryAddress(application)
+            repository.ensureSeeded(primaryAddress)
+            startLiveFeedLoop()
         }
 
-        uiState = combine(
+        val coreFlow = combine(
             repository.services,
             repository.profiles,
-            repository.chainSpecs,
+            repository.chainSpecs
+        ) { services, profiles, chainSpecs -> Triple(services, profiles, chainSpecs) }
+
+        val financeFlow = combine(
+            repository.walletAccounts,
+            repository.bankRails,
+            repository.railLogs
+        ) { wallets, rails, logs -> Triple(wallets, rails, logs) }
+
+        val infraFlow = combine(
+            repository.pipelines,
+            repository.ledgerEntries
+        ) { pipelines, ledger -> pipelines to ledger }
+
+        uiState = combine(
+            coreFlow,
+            financeFlow,
+            infraFlow,
             localState
-        ) { services, profiles, chainSpecs, local ->
+        ) { core, finance, infra, local ->
+            val (services, profiles, chainSpecs) = core
+            val (wallets, rails, logs) = finance
+            val (pipelines, ledger) = infra
+
             val resolvedActiveId = if (profiles.any { it.id == local.activeProfileId }) {
                 local.activeProfileId
             } else {
@@ -159,6 +313,33 @@ class ExtensionViewModel(application: Application) : AndroidViewModel(applicatio
                 chainSpecs = chainSpecs,
                 catalogSearchQuery = local.catalogSearchQuery,
                 chainEditor = local.chainEditor,
+                walletAccounts = wallets,
+                syncingWalletIds = local.syncingWalletIds,
+                walletForm = local.walletForm,
+                bankRails = rails,
+                railLogs = logs,
+                runningRailIds = local.runningRailIds,
+                bankRailForm = local.bankRailForm,
+                railActionDialog = local.railActionDialog,
+                marketTickers = local.marketTickers,
+                isMarketsLoading = local.isMarketsLoading,
+                marketsError = local.marketsError,
+                marketsSearchQuery = local.marketsSearchQuery,
+                isLiveStreamEnabled = local.isLiveStreamEnabled,
+                lastLiveTickMillis = local.lastLiveTickMillis,
+                selectedTelemetryChain = local.selectedTelemetryChain,
+                rpcTelemetry = local.rpcTelemetry,
+                isTelemetryLoading = local.isTelemetryLoading,
+                bitcoinMempool = local.bitcoinMempool,
+                isMempoolLoading = local.isMempoolLoading,
+                pipelines = pipelines,
+                runningPipelineIds = local.runningPipelineIds,
+                pipelineForm = local.pipelineForm,
+                ledgerEntries = ledger,
+                ledgerDirectionFilter = local.ledgerDirectionFilter,
+                dispatchingLedgerIds = local.dispatchingLedgerIds,
+                verifiedLedgerResults = local.verifiedLedgerResults,
+                ledgerComposer = local.ledgerComposer,
                 snackbarMessage = local.snackbarMessage
             )
         }.stateIn(
@@ -174,6 +355,10 @@ class ExtensionViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun updateCatalogSearchQuery(query: String) {
         localState.update { it.copy(catalogSearchQuery = query) }
+    }
+
+    fun updateMarketsSearchQuery(query: String) {
+        localState.update { it.copy(marketsSearchQuery = query) }
     }
 
     fun selectProtocol(protocol: String?) {
@@ -214,29 +399,47 @@ class ExtensionViewModel(application: Application) : AndroidViewModel(applicatio
         val snapshot = uiState.value
         val activeProfile = snapshot.activeProfile ?: return
         val allServices = snapshot.services
-        if (allServices.isEmpty()) return
+        val allWallets = snapshot.walletAccounts
+        val allTunnels = snapshot.pipelines.filter { it.pipelineType == "TUNNEL_BRIDGE" }
+        if (allServices.isEmpty() && allWallets.isEmpty()) return
 
         localState.update { state ->
             val probingMap = allServices.associate { it.id to EndpointProbeState.Probing }
             state.copy(
                 isLinkingAll = true,
-                probeStates = state.probeStates + probingMap
+                probeStates = state.probeStates + probingMap,
+                syncingWalletIds = state.syncingWalletIds + allWallets.map { it.id }
             )
         }
 
         viewModelScope.launch {
             repository.linkAllToProfile(activeProfile.id)
-            val probeResults = allServices.map { service ->
+            val probeJob = allServices.map { service ->
                 async {
                     service.id to repository.probeEndpoint(service.endpoint, service.fallbackUrl)
                 }
-            }.awaitAll().toMap()
+            }
+            val walletJob = allWallets.map { wallet ->
+                async {
+                    repository.syncWalletBalance(wallet)
+                }
+            }
+            val tunnelJob = allTunnels.map { pipe ->
+                async {
+                    repository.executePipeline(pipe, "profile=${activeProfile.id}|chain=${activeProfile.chainId}")
+                }
+            }
+
+            val probeResults = probeJob.awaitAll().toMap()
+            walletJob.awaitAll()
+            tunnelJob.awaitAll()
 
             localState.update {
                 it.copy(
                     isLinkingAll = false,
+                    syncingWalletIds = it.syncingWalletIds - allWallets.map { w -> w.id }.toSet(),
                     probeStates = it.probeStates + probeResults,
-                    snackbarMessage = "Linked all ${allServices.size} connectors to ${activeProfile.name}"
+                    snackbarMessage = "Auto-linked ${allServices.size} connectors, ${allTunnels.size} tunnels & synced ${allWallets.size} wallets"
                 )
             }
         }
@@ -254,39 +457,27 @@ class ExtensionViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun openAddServiceForm() {
-        localState.update {
-            it.copy(addForm = AddServiceFormState(isOpen = true))
-        }
+        localState.update { it.copy(addForm = AddServiceFormState(isOpen = true)) }
     }
 
     fun dismissAddServiceForm() {
-        localState.update {
-            it.copy(addForm = AddServiceFormState(isOpen = false))
-        }
+        localState.update { it.copy(addForm = AddServiceFormState(isOpen = false)) }
     }
 
     fun updateFormName(value: String) {
-        localState.update {
-            it.copy(addForm = it.addForm.copy(name = value, nameError = null, summaryError = null))
-        }
+        localState.update { it.copy(addForm = it.addForm.copy(name = value, nameError = null, summaryError = null)) }
     }
 
     fun updateFormDescription(value: String) {
-        localState.update {
-            it.copy(addForm = it.addForm.copy(description = value, descriptionError = null, summaryError = null))
-        }
+        localState.update { it.copy(addForm = it.addForm.copy(description = value, descriptionError = null, summaryError = null)) }
     }
 
     fun updateFormEndpoint(value: String) {
-        localState.update {
-            it.copy(addForm = it.addForm.copy(endpoint = value, endpointError = null, summaryError = null))
-        }
+        localState.update { it.copy(addForm = it.addForm.copy(endpoint = value, endpointError = null, summaryError = null)) }
     }
 
     fun updateFormProtocols(value: String) {
-        localState.update {
-            it.copy(addForm = it.addForm.copy(protocols = value))
-        }
+        localState.update { it.copy(addForm = it.addForm.copy(protocols = value)) }
     }
 
     fun submitNewService() {
@@ -411,6 +602,572 @@ class ExtensionViewModel(application: Application) : AndroidViewModel(applicatio
                     }
                 )
             }
+        }
+    }
+
+    // --- Wallets ---
+    fun generateLocalProtectedWallet() {
+        val context = getApplication<Application>()
+        val chains = uiState.value.chainSpecs
+        val targetChain = chains.firstOrNull { it.chainId == "1" } ?: chains.firstOrNull()
+        viewModelScope.launch {
+            val address = LocalWalletKeyManager.generateProtectedEvmAddress(context)
+            repository.saveWalletAccount(
+                WalletAccount(
+                    label = "ISD KeyStore Vault",
+                    address = address,
+                    networkName = targetChain?.name ?: "Ethereum Mainnet",
+                    chainId = targetChain?.chainId ?: "1",
+                    rpcUrl = targetChain?.rpcUrl ?: "https://eth.llamarpc.com",
+                    nativeSymbol = targetChain?.symbol ?: "ETH",
+                    lastKnownBalance = "KeyStore AES-GCM · Tap Sync",
+                    isLocalKeyProtected = true
+                )
+            )
+            localState.update { it.copy(snackbarMessage = "Generated KeyStore wallet $address") }
+        }
+    }
+
+    fun openWalletForm() {
+        localState.update { it.copy(walletForm = WalletFormState(isOpen = true)) }
+    }
+
+    fun dismissWalletForm() {
+        localState.update { it.copy(walletForm = WalletFormState(isOpen = false)) }
+    }
+
+    fun updateWalletForm(transform: (WalletFormState) -> WalletFormState) {
+        localState.update { it.copy(walletForm = transform(it.walletForm).copy(errorText = null)) }
+    }
+
+    fun saveWatchedWallet() {
+        val form = localState.value.walletForm
+        val preset = FinancialDirectoryCatalog.coreTokenPresets.getOrNull(form.selectedTokenPresetIndex)
+        val chains = uiState.value.chainSpecs
+        val chain = chains.getOrNull(form.selectedChainIndex) ?: chains.firstOrNull()
+        if (form.label.isBlank() || form.address.isBlank() || (preset == null && chain == null)) {
+            localState.update { it.copy(walletForm = form.copy(errorText = "Label, public address, and token/network are required.")) }
+            return
+        }
+        viewModelScope.launch {
+            repository.saveWalletAccount(
+                if (preset != null) {
+                    WalletAccount(
+                        label = form.label,
+                        address = form.address,
+                        networkName = preset.networkName,
+                        chainId = preset.chainId,
+                        rpcUrl = preset.rpcUrl,
+                        nativeSymbol = preset.symbol,
+                        contractAddress = preset.contractAddress,
+                        tokenDecimals = preset.decimals,
+                        isLocalKeyProtected = false
+                    )
+                } else {
+                    WalletAccount(
+                        label = form.label,
+                        address = form.address,
+                        networkName = chain!!.name,
+                        chainId = chain.chainId,
+                        rpcUrl = chain.rpcUrl,
+                        nativeSymbol = chain.symbol,
+                        isLocalKeyProtected = false
+                    )
+                }
+            )
+            localState.update {
+                it.copy(
+                    walletForm = WalletFormState(isOpen = false),
+                    snackbarMessage = "Added wallet ${form.label}"
+                )
+            }
+        }
+    }
+
+    fun syncWalletBalance(wallet: WalletAccount) {
+        localState.update { it.copy(syncingWalletIds = it.syncingWalletIds + wallet.id) }
+        viewModelScope.launch {
+            val bal = repository.syncWalletBalance(wallet)
+            localState.update {
+                it.copy(
+                    syncingWalletIds = it.syncingWalletIds - wallet.id,
+                    snackbarMessage = "${wallet.label}: $bal"
+                )
+            }
+        }
+    }
+
+    fun syncAllWallets() {
+        val wallets = uiState.value.walletAccounts
+        if (wallets.isEmpty()) return
+        localState.update { it.copy(syncingWalletIds = it.syncingWalletIds + wallets.map { w -> w.id }) }
+        viewModelScope.launch {
+            wallets.map { w -> async { repository.syncWalletBalance(w) } }.awaitAll()
+            localState.update {
+                it.copy(
+                    syncingWalletIds = it.syncingWalletIds - wallets.map { w -> w.id }.toSet(),
+                    snackbarMessage = "Synced live RPC/ERC-20 balances across ${wallets.size} wallets"
+                )
+            }
+        }
+    }
+
+    fun deleteWalletAccount(wallet: WalletAccount) {
+        viewModelScope.launch {
+            repository.deleteWalletAccount(wallet.id)
+            localState.update { it.copy(snackbarMessage = "Removed ${wallet.label}") }
+        }
+    }
+
+    // --- Bank, Payroll & Exchange Rails ---
+    fun openBankRailForm(template: InstitutionTemplate? = null) {
+        localState.update {
+            it.copy(
+                bankRailForm = if (template == null) {
+                    BankRailFormState(isOpen = true)
+                } else {
+                    BankRailFormState(
+                        isOpen = true,
+                        institutionName = template.name,
+                        railType = template.railType,
+                        accountLabel = "${template.name} Account",
+                        endpointUrl = template.defaultEndpoint,
+                        portalUrl = template.portalUrl
+                    )
+                }
+            )
+        }
+    }
+
+    fun dismissBankRailForm() {
+        localState.update { it.copy(bankRailForm = BankRailFormState(isOpen = false)) }
+    }
+
+    fun updateBankRailForm(transform: (BankRailFormState) -> BankRailFormState) {
+        localState.update { it.copy(bankRailForm = transform(it.bankRailForm).copy(errorText = null)) }
+    }
+
+    fun saveBankRail() {
+        val form = localState.value.bankRailForm
+        if (form.institutionName.isBlank() || !UsdMetadataValidator.isValidUri(form.endpointUrl.trim())) {
+            localState.update {
+                it.copy(
+                    bankRailForm = form.copy(
+                        errorText = "Institution name and a valid HTTPS rail endpoint are required."
+                    )
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            repository.saveBankRail(
+                BankRailAccount(
+                    institutionName = form.institutionName,
+                    railType = form.railType,
+                    accountLabel = form.accountLabel.ifBlank { "Primary Account" },
+                    accountMask = form.accountMask.ifBlank { "0000" },
+                    routingCode = form.routingCode.ifBlank { "ACH-USD" },
+                    endpointUrl = form.endpointUrl,
+                    portalUrl = form.portalUrl.ifBlank { form.endpointUrl },
+                    lastStatus = "Configured"
+                )
+            )
+            localState.update {
+                it.copy(
+                    bankRailForm = BankRailFormState(isOpen = false),
+                    snackbarMessage = "Linked ${form.institutionName} rail"
+                )
+            }
+        }
+    }
+
+    fun deleteBankRail(rail: BankRailAccount) {
+        viewModelScope.launch {
+            repository.deleteBankRail(rail.id)
+            localState.update { it.copy(snackbarMessage = "Removed ${rail.institutionName}") }
+        }
+    }
+
+    fun setPrimaryBankRail(rail: BankRailAccount) {
+        viewModelScope.launch {
+            repository.setPrimaryBankRail(rail.id)
+            localState.update {
+                it.copy(snackbarMessage = "Main Deposit & Withdraw set to ${rail.institutionName} (${rail.routingCode})")
+            }
+        }
+    }
+
+    fun openRailActionDialog(rail: BankRailAccount, operationType: String) {
+        localState.update {
+            it.copy(
+                railActionDialog = RailActionDialogState(
+                    rail = rail,
+                    operationType = operationType,
+                    amountUsd = "100.00"
+                )
+            )
+        }
+    }
+
+    fun dismissRailActionDialog() {
+        localState.update { it.copy(railActionDialog = RailActionDialogState()) }
+    }
+
+    fun updateRailActionAmount(amount: String) {
+        localState.update { it.copy(railActionDialog = it.railActionDialog.copy(amountUsd = amount)) }
+    }
+
+    fun executeRailAction(rail: BankRailAccount, operationType: String, amountUsd: String) {
+        localState.update {
+            it.copy(
+                railActionDialog = RailActionDialogState(),
+                runningRailIds = it.runningRailIds + rail.id
+            )
+        }
+        viewModelScope.launch {
+            val summary = repository.executeRailAction(rail, operationType, amountUsd)
+            localState.update {
+                it.copy(
+                    runningRailIds = it.runningRailIds - rail.id,
+                    snackbarMessage = "${rail.institutionName}: $summary"
+                )
+            }
+        }
+    }
+
+    // --- Live Markets & RPC Telemetry ---
+    private fun startLiveFeedLoop() {
+        viewModelScope.launch {
+            while (isActive) {
+                if (localState.value.isLiveStreamEnabled) {
+                    runLiveFeedCycle()
+                }
+                delay(15_000L)
+            }
+        }
+    }
+
+    private suspend fun runLiveFeedCycle() {
+        val telemetryChain = localState.value.selectedTelemetryChain
+            ?: uiState.value.chainSpecs.firstOrNull { it.chainId == "1" }
+
+        val marketsJob = viewModelScope.async { repository.fetchLiveMarkets() }
+        val mempoolJob = viewModelScope.async { repository.fetchBitcoinMempool() }
+        val telemetryJob = telemetryChain?.let { spec ->
+            viewModelScope.async { repository.queryChainTelemetry(spec) }
+        }
+
+        val marketsResult = marketsJob.await()
+        val mempoolSnapshot = mempoolJob.await()
+        val telemetry = telemetryJob?.await()
+
+        localState.update { state ->
+            marketsResult.fold(
+                onSuccess = { items ->
+                    state.copy(
+                        marketTickers = items,
+                        isMarketsLoading = false,
+                        marketsError = null,
+                        bitcoinMempool = mempoolSnapshot,
+                        isMempoolLoading = false,
+                        rpcTelemetry = telemetry ?: state.rpcTelemetry,
+                        isTelemetryLoading = false,
+                        lastLiveTickMillis = System.currentTimeMillis()
+                    )
+                },
+                onFailure = { err ->
+                    state.copy(
+                        isMarketsLoading = false,
+                        marketsError = err.localizedMessage ?: "Failed to load market feed",
+                        bitcoinMempool = mempoolSnapshot,
+                        isMempoolLoading = false,
+                        rpcTelemetry = telemetry ?: state.rpcTelemetry,
+                        isTelemetryLoading = false,
+                        lastLiveTickMillis = System.currentTimeMillis()
+                    )
+                }
+            )
+        }
+    }
+
+    fun toggleLiveStream() {
+        val nextEnabled = !localState.value.isLiveStreamEnabled
+        localState.update {
+            it.copy(
+                isLiveStreamEnabled = nextEnabled,
+                snackbarMessage = if (nextEnabled) "Live 15s telemetry stream resumed" else "Live 15s telemetry stream paused"
+            )
+        }
+        if (nextEnabled) {
+            viewModelScope.launch {
+                runLiveFeedCycle()
+            }
+        }
+    }
+
+    fun refreshMarkets() {
+        localState.update { it.copy(isMarketsLoading = true, marketsError = null) }
+        viewModelScope.launch {
+            val result = repository.fetchLiveMarkets()
+            result.fold(
+                onSuccess = { items ->
+                    localState.update {
+                        it.copy(
+                            marketTickers = items,
+                            isMarketsLoading = false,
+                            marketsError = null,
+                            lastLiveTickMillis = System.currentTimeMillis()
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    localState.update {
+                        it.copy(
+                            isMarketsLoading = false,
+                            marketsError = err.localizedMessage ?: "Failed to load market feed"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun queryChainTelemetry(spec: ChainSpec) {
+        localState.update { it.copy(isTelemetryLoading = true, selectedTelemetryChain = spec) }
+        viewModelScope.launch {
+            val telemetry = repository.queryChainTelemetry(spec)
+            localState.update {
+                it.copy(
+                    rpcTelemetry = telemetry,
+                    isTelemetryLoading = false,
+                    lastLiveTickMillis = System.currentTimeMillis()
+                )
+            }
+        }
+    }
+
+    fun refreshBitcoinMempool() {
+        localState.update { it.copy(isMempoolLoading = true) }
+        viewModelScope.launch {
+            val snapshot = repository.fetchBitcoinMempool()
+            localState.update {
+                it.copy(
+                    bitcoinMempool = snapshot,
+                    isMempoolLoading = false,
+                    lastLiveTickMillis = System.currentTimeMillis()
+                )
+            }
+        }
+    }
+
+    // --- CI/CD Pipelines & Tunnels ---
+    fun openPipelineForm() {
+        localState.update { it.copy(pipelineForm = PipelineFormState(isOpen = true)) }
+    }
+
+    fun dismissPipelineForm() {
+        localState.update { it.copy(pipelineForm = PipelineFormState(isOpen = false)) }
+    }
+
+    fun updatePipelineForm(transform: (PipelineFormState) -> PipelineFormState) {
+        localState.update { it.copy(pipelineForm = transform(it.pipelineForm).copy(errorText = null)) }
+    }
+
+    fun savePipeline() {
+        val form = localState.value.pipelineForm
+        val validTarget = form.pipelineType == "LOCAL_VERIFY" || UsdMetadataValidator.isValidUri(form.targetUrl.trim())
+        if (form.name.isBlank() || !validTarget) {
+            localState.update {
+                it.copy(
+                    pipelineForm = form.copy(
+                        errorText = "Pipeline name and a valid target URL (https:// or wss://) are required."
+                    )
+                )
+            }
+            return
+        }
+        val target = if (form.pipelineType == "LOCAL_VERIFY" && form.targetUrl.isBlank()) {
+            "local://manifest-verifier"
+        } else {
+            form.targetUrl.trim()
+        }
+        viewModelScope.launch {
+            repository.savePipeline(
+                name = form.name,
+                pipelineType = form.pipelineType,
+                targetUrl = target,
+                branchOrEnv = form.branchOrEnv
+            )
+            localState.update {
+                it.copy(
+                    pipelineForm = PipelineFormState(isOpen = false),
+                    snackbarMessage = "Saved pipeline ${form.name}"
+                )
+            }
+        }
+    }
+
+    fun runPipeline(pipeline: PipelineEntry) {
+        val snapshot = uiState.value
+        val active = snapshot.activeProfile
+        val manifestContext = "profile=${active?.id ?: "none"}|chain=${active?.chainId ?: 7832}|connectors=${snapshot.linkedServicesCount}/${snapshot.services.size}|ledger=${snapshot.ledgerEntries.size}"
+        localState.update { it.copy(runningPipelineIds = it.runningPipelineIds + pipeline.id) }
+        viewModelScope.launch {
+            val summary = repository.executePipeline(pipeline, manifestContext)
+            localState.update {
+                it.copy(
+                    runningPipelineIds = it.runningPipelineIds - pipeline.id,
+                    snackbarMessage = "${pipeline.name}: $summary"
+                )
+            }
+        }
+    }
+
+    fun deletePipeline(pipeline: PipelineEntry) {
+        viewModelScope.launch {
+            repository.deletePipeline(pipeline.id)
+            localState.update { it.copy(snackbarMessage = "Removed pipeline ${pipeline.name}") }
+        }
+    }
+
+    // --- Payment Ledger Inbox / Outbox & SHA-256 Proofs ---
+    fun setLedgerDirectionFilter(filter: String) {
+        localState.update { it.copy(ledgerDirectionFilter = filter) }
+    }
+
+    fun openLedgerComposer(
+        defaultDirection: String = "OUTBOX",
+        defaultRail: String = "Zelle",
+        defaultEndpoint: String = "https://www.zellepay.com"
+    ) {
+        localState.update {
+            it.copy(
+                ledgerComposer = LedgerComposerState(
+                    isOpen = true,
+                    direction = defaultDirection,
+                    railOrNetwork = defaultRail,
+                    endpointUrl = defaultEndpoint
+                )
+            )
+        }
+    }
+
+    fun dismissLedgerComposer() {
+        localState.update { it.copy(ledgerComposer = LedgerComposerState(isOpen = false)) }
+    }
+
+    fun updateLedgerComposer(transform: (LedgerComposerState) -> LedgerComposerState) {
+        localState.update { it.copy(ledgerComposer = transform(it.ledgerComposer).copy(errorText = null)) }
+    }
+
+    fun saveLedgerDraft() {
+        val form = localState.value.ledgerComposer
+        if (form.counterparty.isBlank() || form.amount.isBlank() || !UsdMetadataValidator.isValidUri(form.endpointUrl.trim())) {
+            localState.update {
+                it.copy(
+                    ledgerComposer = form.copy(
+                        errorText = "Counterparty, amount, and a valid HTTPS dispatch endpoint are required."
+                    )
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            val created = repository.createLedgerDraft(
+                direction = form.direction,
+                railOrNetwork = form.railOrNetwork.ifBlank { "Zelle" },
+                counterparty = form.counterparty,
+                amount = form.amount,
+                currency = form.currency.ifBlank { "USD" },
+                skuCode = form.skuCode,
+                endpointUrl = form.endpointUrl
+            )
+            localState.update {
+                it.copy(
+                    ledgerComposer = LedgerComposerState(isOpen = false),
+                    snackbarMessage = "Saved ${created.direction} ${created.serialNumber} (${created.skuCode})"
+                )
+            }
+        }
+    }
+
+    fun sendOrReceiveLiveNow() {
+        val form = localState.value.ledgerComposer
+        if (form.counterparty.isBlank() || form.amount.isBlank() || !UsdMetadataValidator.isValidUri(form.endpointUrl.trim())) {
+            localState.update {
+                it.copy(
+                    ledgerComposer = form.copy(
+                        errorText = "Counterparty, amount, and a valid HTTPS dispatch endpoint are required."
+                    )
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            val created = repository.createLedgerDraft(
+                direction = form.direction,
+                railOrNetwork = form.railOrNetwork.ifBlank { "Zelle" },
+                counterparty = form.counterparty,
+                amount = form.amount,
+                currency = form.currency.ifBlank { "USD" },
+                skuCode = form.skuCode,
+                endpointUrl = form.endpointUrl
+            )
+            localState.update {
+                it.copy(
+                    ledgerComposer = LedgerComposerState(isOpen = false),
+                    dispatchingLedgerIds = it.dispatchingLedgerIds + created.id
+                )
+            }
+            val (ok, msg) = repository.dispatchOutboxEntry(created)
+            localState.update {
+                it.copy(
+                    dispatchingLedgerIds = it.dispatchingLedgerIds - created.id,
+                    snackbarMessage = if (ok) {
+                        "${created.direction} ${created.serialNumber} live HTTP confirmed"
+                    } else {
+                        "${created.direction} ${created.serialNumber} logged: $msg"
+                    }
+                )
+            }
+        }
+    }
+
+    fun dispatchLedgerEntry(entry: PaymentLedgerEntry) {
+        localState.update { it.copy(dispatchingLedgerIds = it.dispatchingLedgerIds + entry.id) }
+        viewModelScope.launch {
+            val (ok, msg) = repository.dispatchOutboxEntry(entry)
+            localState.update {
+                it.copy(
+                    dispatchingLedgerIds = it.dispatchingLedgerIds - entry.id,
+                    snackbarMessage = if (ok) {
+                        "Dispatched ${entry.serialNumber} (${entry.direction})"
+                    } else {
+                        "Dispatch logged (${entry.serialNumber}): $msg"
+                    }
+                )
+            }
+        }
+    }
+
+    fun verifyLedgerEntry(entry: PaymentLedgerEntry) {
+        val valid = ProofOfReceiptHasher.verifyEntry(entry)
+        localState.update {
+            it.copy(
+                verifiedLedgerResults = it.verifiedLedgerResults + (entry.id to valid),
+                snackbarMessage = if (valid) {
+                    "SHA-256 Proof VALID · ${entry.serialNumber}"
+                } else {
+                    "SHA-256 Proof MISMATCH · ${entry.serialNumber}"
+                }
+            )
+        }
+    }
+
+    fun deleteLedgerEntry(entry: PaymentLedgerEntry) {
+        viewModelScope.launch {
+            repository.deleteLedgerEntry(entry.id)
+            localState.update { it.copy(snackbarMessage = "Deleted receipt ${entry.serialNumber}") }
         }
     }
 

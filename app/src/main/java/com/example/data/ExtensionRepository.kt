@@ -1,24 +1,34 @@
 package com.example.data
 
+import com.example.domain.BankRailAccount
+import com.example.domain.BitcoinMempoolSnapshot
 import com.example.domain.ChainSpec
 import com.example.domain.EndpointProbeState
 import com.example.domain.GenisisHubEndpoints
+import com.example.domain.MarketAssetTicker
+import com.example.domain.PaymentLedgerEntry
+import com.example.domain.PipelineEntry
+import com.example.domain.ProofOfReceiptHasher
 import com.example.domain.ProtocolCatalogSeed
+import com.example.domain.RailOperationLog
+import com.example.domain.RpcChainTelemetry
 import com.example.domain.UsdMetadataValidator
 import com.example.domain.UsdService
 import com.example.domain.UsdValidationResult
+import com.example.domain.WalletAccount
 import com.example.domain.WalletConfigProfile
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
 
 class ExtensionRepository(
     private val usdServiceDao: UsdServiceDao,
     private val walletConfigDao: WalletConfigDao,
-    private val chainSpecDao: ChainSpecDao
+    private val chainSpecDao: ChainSpecDao,
+    private val walletAccountDao: WalletAccountDao,
+    private val bankRailDao: BankRailDao,
+    private val railOperationLogDao: RailOperationLogDao,
+    private val paymentLedgerDao: PaymentLedgerDao,
+    private val pipelineDao: PipelineDao
 ) {
     val services: Flow<List<UsdService>> =
         usdServiceDao.observeAll().map { rows -> rows.map { it.toDomain() } }
@@ -29,7 +39,22 @@ class ExtensionRepository(
     val chainSpecs: Flow<List<ChainSpec>> =
         chainSpecDao.observeAll().map { rows -> rows.map { it.toDomain() } }
 
-    suspend fun ensureSeeded() {
+    val walletAccounts: Flow<List<WalletAccount>> =
+        walletAccountDao.observeAll().map { rows -> rows.map { it.toDomain() } }
+
+    val bankRails: Flow<List<BankRailAccount>> =
+        bankRailDao.observeAll().map { rows -> rows.map { it.toDomain() } }
+
+    val railLogs: Flow<List<RailOperationLog>> =
+        railOperationLogDao.observeRecent().map { rows -> rows.map { it.toDomain() } }
+
+    val ledgerEntries: Flow<List<PaymentLedgerEntry>> =
+        paymentLedgerDao.observeAll().map { rows -> rows.map { it.toDomain() } }
+
+    val pipelines: Flow<List<PipelineEntry>> =
+        pipelineDao.observeAll().map { rows -> rows.map { it.toDomain() } }
+
+    suspend fun ensureSeeded(primaryKeystoreAddress: String) {
         val now = System.currentTimeMillis()
         if (walletConfigDao.count() == 0) {
             walletConfigDao.insert(
@@ -39,7 +64,7 @@ class ExtensionRepository(
                     chainId = 7832,
                     rpcSerialized = "https://rpc.isd-blockchain.net",
                     network = "ISD",
-                    addressLabel = "0x123456789abcdef",
+                    addressLabel = primaryKeystoreAddress,
                     cloneFeatureEnabled = true,
                     multiSigEnabled = true,
                     backupEnabled = true,
@@ -65,6 +90,259 @@ class ExtensionRepository(
                     )
                 }
             )
+        }
+
+        val existingWalletLabels = walletAccountDao.getAllLabels().toSet()
+        val missingTokenWallets = buildList {
+            if ("ISD KeyStore ETH" !in existingWalletLabels && "ISD Universal Reference" !in existingWalletLabels) {
+                add(
+                    WalletAccountEntity(
+                        label = "ISD KeyStore ETH",
+                        address = primaryKeystoreAddress,
+                        networkName = "Ethereum Mainnet",
+                        chainId = "1",
+                        rpcUrl = "https://eth.llamarpc.com",
+                        nativeSymbol = "ETH",
+                        contractAddress = "",
+                        tokenDecimals = 18,
+                        lastKnownBalance = "Live RPC · Tap Sync",
+                        isLocalKeyProtected = true,
+                        createdAtMillis = now
+                    )
+                )
+            }
+            if ("USDC Settlement Watch" !in existingWalletLabels) {
+                add(
+                    WalletAccountEntity(
+                        label = "USDC Settlement Watch",
+                        address = primaryKeystoreAddress,
+                        networkName = "Ethereum Mainnet",
+                        chainId = "1",
+                        rpcUrl = "https://eth.llamarpc.com",
+                        nativeSymbol = "USDC",
+                        contractAddress = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+                        tokenDecimals = 6,
+                        lastKnownBalance = "ERC-20 · Live RPC",
+                        isLocalKeyProtected = true,
+                        createdAtMillis = now - 100L
+                    )
+                )
+            }
+            if ("Tether (USDT) Watch" !in existingWalletLabels) {
+                add(
+                    WalletAccountEntity(
+                        label = "Tether (USDT) Watch",
+                        address = primaryKeystoreAddress,
+                        networkName = "Ethereum Mainnet",
+                        chainId = "1",
+                        rpcUrl = "https://eth.llamarpc.com",
+                        nativeSymbol = "USDT",
+                        contractAddress = "0xdAC17F958D2ee523a2206206994597C13D831ec7",
+                        tokenDecimals = 6,
+                        lastKnownBalance = "ERC-20 · Live RPC",
+                        isLocalKeyProtected = true,
+                        createdAtMillis = now - 200L
+                    )
+                )
+            }
+            if ("Chainlink (LINK) Watch" !in existingWalletLabels) {
+                add(
+                    WalletAccountEntity(
+                        label = "Chainlink (LINK) Watch",
+                        address = primaryKeystoreAddress,
+                        networkName = "Ethereum Mainnet",
+                        chainId = "1",
+                        rpcUrl = "https://eth.llamarpc.com",
+                        nativeSymbol = "LINK",
+                        contractAddress = "0x514910771AF9Ca656af840dff83E8264EcF986CA",
+                        tokenDecimals = 18,
+                        lastKnownBalance = "ERC-20 · Live RPC",
+                        isLocalKeyProtected = true,
+                        createdAtMillis = now - 300L
+                    )
+                )
+            }
+        }
+        missingTokenWallets.forEach { walletAccountDao.insert(it) }
+
+        val existingRoutingCodes = bankRailDao.getAllRoutingCodes().toSet()
+        if ("123000220 · USBKU44IMT" !in existingRoutingCodes) {
+            bankRailDao.insert(
+                BankRailEntity(
+                    institutionName = "U.S. Bank Primary Deposit & Withdraw",
+                    railType = "Bank ACH",
+                    accountLabel = "Main Deposit & Withdraw Account",
+                    accountMask = "7914",
+                    routingCode = "123000220 · USBKU44IMT",
+                    endpointUrl = "https://production.plaid.com/link/token/create",
+                    portalUrl = "https://www.usbank.com",
+                    currency = "USD",
+                    lastStatus = "Production ACH Rail · Set Secrets to execute",
+                    isPrimaryRail = true,
+                    updatedAtMillis = now
+                )
+            )
+        }
+        if ("091000220 · USBKU44IMT" !in existingRoutingCodes) {
+            bankRailDao.insert(
+                BankRailEntity(
+                    institutionName = "U.S. Bank Treasury & Wire",
+                    railType = "Bank ACH",
+                    accountLabel = "Secondary Wire & Payroll Settlement",
+                    accountMask = "7914",
+                    routingCode = "091000220 · USBKU44IMT",
+                    endpointUrl = "https://api.stripe.com/v1/balance",
+                    portalUrl = "https://www.usbank.com",
+                    currency = "USD",
+                    lastStatus = "Production Wire / Stripe · Set Secrets to execute",
+                    isPrimaryRail = false,
+                    updatedAtMillis = now - 500L
+                )
+            )
+        }
+        if ("ZELLE-USBANK" !in existingRoutingCodes) {
+            bankRailDao.insert(
+                BankRailEntity(
+                    institutionName = "Zelle P2P & Bank Transfer",
+                    railType = "Zelle Transfer",
+                    accountLabel = "Instant Send & Receive (U.S. Bank ••••7914)",
+                    accountMask = "7914",
+                    routingCode = "ZELLE-USBANK",
+                    endpointUrl = "https://www.zellepay.com",
+                    portalUrl = "https://www.usbank.com/online-and-mobile-banking/zelle.html",
+                    currency = "USD",
+                    lastStatus = "Production Zelle Portal & Ledger Ready",
+                    isPrimaryRail = false,
+                    updatedAtMillis = now - 600L
+                )
+            )
+        }
+        if (bankRailDao.count() <= 3) {
+            if ("PLAID-PROD" !in existingRoutingCodes && "PLAID-SANDBOX" !in existingRoutingCodes) {
+                bankRailDao.insert(
+                    BankRailEntity(
+                        institutionName = "Plaid Production Link API",
+                        railType = "Plaid Link",
+                        accountLabel = "Production Bank Aggregation",
+                        accountMask = "LINK",
+                        routingCode = "PLAID-PROD",
+                        endpointUrl = "https://production.plaid.com/link/token/create",
+                        portalUrl = "https://plaid.com",
+                        currency = "USD",
+                        lastStatus = "Production Ready (Secrets Panel)",
+                        updatedAtMillis = now - 800L
+                    )
+                )
+            }
+            if ("STRIPE-V1" !in existingRoutingCodes) {
+                bankRailDao.insert(
+                    BankRailEntity(
+                        institutionName = "Stripe Treasury & Transfers",
+                        railType = "Stripe Rail",
+                        accountLabel = "Merchant & Payroll Balance",
+                        accountMask = "ACCT",
+                        routingCode = "STRIPE-V1",
+                        endpointUrl = "https://api.stripe.com/v1/balance",
+                        portalUrl = "https://dashboard.stripe.com",
+                        currency = "USD",
+                        lastStatus = "Ready (Secrets Panel)",
+                        updatedAtMillis = now - 1_000L
+                    )
+                )
+            }
+            if ("COINBASE-V2" !in existingRoutingCodes) {
+                bankRailDao.insert(
+                    BankRailEntity(
+                        institutionName = "Coinbase Exchange",
+                        railType = "Exchange Bridge",
+                        accountLabel = "Spot Currency Reference",
+                        accountMask = "PUB",
+                        routingCode = "COINBASE-V2",
+                        endpointUrl = "https://api.coinbase.com/v2/currencies",
+                        portalUrl = "https://www.coinbase.com",
+                        currency = "USD",
+                        lastStatus = "Public API Ready",
+                        updatedAtMillis = now - 2_000L
+                    )
+                )
+            }
+        }
+
+        val existingPipelineTargets = pipelineDao.getAllTargets().toSet()
+        val missingPipelines = buildList {
+            if ("https://api.github.com/repos/dsr20217-eng/ISD-Wallet-Extension/actions/runs" !in existingPipelineTargets) {
+                add(
+                    PipelineEntity(
+                        name = "GitHub Actions · ISD-Wallet-Extension",
+                        pipelineType = "GITHUB_ACTIONS",
+                        targetUrl = "https://api.github.com/repos/dsr20217-eng/ISD-Wallet-Extension/actions/runs",
+                        branchOrEnv = "main",
+                        lastStatus = "READY",
+                        lastRunHash = ProofOfReceiptHasher.sha256Hex("github-actions-isd").take(16),
+                        lastSummary = "Fetch latest workflow runs from GitHub Actions API",
+                        updatedAtMillis = now
+                    )
+                )
+            }
+            if (GenisisHubEndpoints.WEB_URL !in existingPipelineTargets) {
+                add(
+                    PipelineEntity(
+                        name = "Genisis Hub Tunnel Bridge",
+                        pipelineType = "TUNNEL_BRIDGE",
+                        targetUrl = GenisisHubEndpoints.WEB_URL,
+                        branchOrEnv = "production",
+                        lastStatus = "READY",
+                        lastRunHash = ProofOfReceiptHasher.sha256Hex(GenisisHubEndpoints.WEB_URL).take(16),
+                        lastSummary = "Verify HTTPS tunnel latency & bridge availability",
+                        updatedAtMillis = now - 1_000L
+                    )
+                )
+            }
+            if (GenisisHubEndpoints.MORPHIUS_USD_URL !in existingPipelineTargets) {
+                add(
+                    PipelineEntity(
+                        name = "Morphius USD Tunnel",
+                        pipelineType = "TUNNEL_BRIDGE",
+                        targetUrl = GenisisHubEndpoints.MORPHIUS_USD_URL,
+                        branchOrEnv = "production",
+                        lastStatus = "READY",
+                        lastRunHash = ProofOfReceiptHasher.sha256Hex(GenisisHubEndpoints.MORPHIUS_USD_URL).take(16),
+                        lastSummary = "Verify morphiususd.base44.app tunnel connectivity",
+                        updatedAtMillis = now - 1_500L
+                    )
+                )
+            }
+            if (GenisisHubEndpoints.TECHBID_URL !in existingPipelineTargets) {
+                add(
+                    PipelineEntity(
+                        name = "TechBid Service Tunnel",
+                        pipelineType = "TUNNEL_BRIDGE",
+                        targetUrl = GenisisHubEndpoints.TECHBID_URL,
+                        branchOrEnv = "production",
+                        lastStatus = "READY",
+                        lastRunHash = ProofOfReceiptHasher.sha256Hex(GenisisHubEndpoints.TECHBID_URL).take(16),
+                        lastSummary = "Verify techbid.com tunnel & service endpoint",
+                        updatedAtMillis = now - 1_800L
+                    )
+                )
+            }
+            if ("local://manifest-verifier" !in existingPipelineTargets) {
+                add(
+                    PipelineEntity(
+                        name = "Local SHA-256 Manifest Verification",
+                        pipelineType = "LOCAL_VERIFY",
+                        targetUrl = "local://manifest-verifier",
+                        branchOrEnv = "release",
+                        lastStatus = "READY",
+                        lastRunHash = ProofOfReceiptHasher.sha256Hex("local-verify").take(16),
+                        lastSummary = "Verify active ISD config, connectors, and SHA-256 ledger digests",
+                        updatedAtMillis = now - 2_000L
+                    )
+                )
+            }
+        }
+        if (missingPipelines.isNotEmpty()) {
+            pipelineDao.insertAll(missingPipelines)
         }
 
         val existingEndpoints = usdServiceDao.getAllEndpoints().toSet()
@@ -94,6 +372,34 @@ class ExtensionRepository(
                         connectorKind = UsdService.CONNECTOR_GENISIS_APP,
                         linkedProfileId = "isd-universal-primary",
                         lastUpdatedMillis = now - 1_000L
+                    )
+                )
+            }
+            if (GenisisHubEndpoints.MORPHIUS_USD_URL !in existingEndpoints) {
+                add(
+                    UsdServiceEntity(
+                        name = "Morphius USD (base44.app)",
+                        description = "Morphius USD production web app connector linked to ISD Chain 7832 & banking rails.",
+                        endpoint = GenisisHubEndpoints.MORPHIUS_USD_URL,
+                        fallbackUrl = null,
+                        protocolsSerialized = "Morphius-USD|HTTPS|USD-v1",
+                        connectorKind = UsdService.CONNECTOR_GENISIS_WEB,
+                        linkedProfileId = "isd-universal-primary",
+                        lastUpdatedMillis = now - 1_200L
+                    )
+                )
+            }
+            if (GenisisHubEndpoints.TECHBID_URL !in existingEndpoints) {
+                add(
+                    UsdServiceEntity(
+                        name = "TechBid Commerce Connector",
+                        description = "TechBid marketplace, SKU settlement, and payment receipt connector.",
+                        endpoint = GenisisHubEndpoints.TECHBID_URL,
+                        fallbackUrl = null,
+                        protocolsSerialized = "TechBid|HTTPS|SKU-Receipts",
+                        connectorKind = UsdService.CONNECTOR_USD_SERVICE,
+                        linkedProfileId = "isd-universal-primary",
+                        lastUpdatedMillis = now - 1_400L
                     )
                 )
             }
@@ -140,6 +446,268 @@ class ExtensionRepository(
             usdServiceDao.insertAll(missingSeedEntities)
         }
     }
+
+    suspend fun createLedgerDraft(
+        direction: String = "OUTBOX",
+        railOrNetwork: String,
+        counterparty: String,
+        amount: String,
+        currency: String,
+        skuCode: String,
+        endpointUrl: String
+    ): PaymentLedgerEntry {
+        val now = System.currentTimeMillis()
+        val cleanDirection = if (direction.equals("INBOX", ignoreCase = true)) "INBOX" else "OUTBOX"
+        val serial = ProofOfReceiptHasher.generateSerialNumber(now)
+        val cleanSku = skuCode.trim().ifBlank { "SKU-ISD-001" }
+        val txHash = "0x" + ProofOfReceiptHasher.sha256Hex("$serial|$cleanSku|$counterparty|$amount|$now")
+        val proofHash = ProofOfReceiptHasher.computeReceiptProofHash(
+            serialNumber = serial,
+            txHash = txHash,
+            skuCode = cleanSku,
+            direction = cleanDirection,
+            railOrNetwork = railOrNetwork.trim(),
+            counterparty = counterparty.trim(),
+            amount = amount.trim(),
+            currency = currency.trim().ifBlank { "USD" },
+            timestampMillis = now
+        )
+        val entity = PaymentLedgerEntity(
+            direction = cleanDirection,
+            railOrNetwork = railOrNetwork.trim(),
+            counterparty = counterparty.trim(),
+            amount = amount.trim(),
+            currency = currency.trim().ifBlank { "USD" },
+            skuCode = cleanSku,
+            serialNumber = serial,
+            txHash = txHash,
+            receiptProofHash = proofHash,
+            endpointUrl = endpointUrl.trim(),
+            status = "DRAFT",
+            responsePayload = "Saved to $cleanDirection with SHA-256 receipt proof",
+            timestampMillis = now
+        )
+        val id = paymentLedgerDao.insert(entity)
+        return entity.copy(id = id).toDomain()
+    }
+
+    suspend fun dispatchOutboxEntry(entry: PaymentLedgerEntry): Pair<Boolean, String> {
+        val (ok, responseText) = NetworkClient.dispatchPaymentReceipt(entry)
+        val updatedEntry = PaymentLedgerEntity(
+            id = entry.id,
+            direction = entry.direction,
+            railOrNetwork = entry.railOrNetwork,
+            counterparty = entry.counterparty,
+            amount = entry.amount,
+            currency = entry.currency,
+            skuCode = entry.skuCode,
+            serialNumber = entry.serialNumber,
+            txHash = entry.txHash,
+            receiptProofHash = entry.receiptProofHash,
+            endpointUrl = entry.endpointUrl,
+            status = when {
+                !ok -> "FAILED"
+                entry.direction == "INBOX" -> "REQUESTED"
+                else -> "DISPATCHED"
+            },
+            responsePayload = responseText,
+            timestampMillis = entry.timestampMillis
+        )
+        paymentLedgerDao.insert(updatedEntry)
+
+        if (entry.direction == "OUTBOX") {
+            // Record corresponding Inbox receipt trace
+            val inboxNow = System.currentTimeMillis()
+            val inboxSerial = ProofOfReceiptHasher.generateSerialNumber(inboxNow)
+            val inboxTxHash = "0x" + ProofOfReceiptHasher.sha256Hex("${entry.txHash}|$responseText|$inboxNow")
+            val inboxProof = ProofOfReceiptHasher.computeReceiptProofHash(
+                serialNumber = inboxSerial,
+                txHash = inboxTxHash,
+                skuCode = entry.skuCode,
+                direction = "INBOX",
+                railOrNetwork = entry.railOrNetwork,
+                counterparty = entry.counterparty,
+                amount = entry.amount,
+                currency = entry.currency,
+                timestampMillis = inboxNow
+            )
+            paymentLedgerDao.insert(
+                PaymentLedgerEntity(
+                    direction = "INBOX",
+                    railOrNetwork = entry.railOrNetwork,
+                    counterparty = entry.counterparty,
+                    amount = entry.amount,
+                    currency = entry.currency,
+                    skuCode = entry.skuCode,
+                    serialNumber = inboxSerial,
+                    txHash = inboxTxHash,
+                    receiptProofHash = inboxProof,
+                    endpointUrl = entry.endpointUrl,
+                    status = if (ok) "CONFIRMED" else "FAILED",
+                    responsePayload = responseText,
+                    timestampMillis = inboxNow
+                )
+            )
+        }
+        return ok to responseText
+    }
+
+    suspend fun deleteLedgerEntry(id: Long) {
+        paymentLedgerDao.deleteById(id)
+    }
+
+    suspend fun savePipeline(
+        name: String,
+        pipelineType: String,
+        targetUrl: String,
+        branchOrEnv: String
+    ) {
+        val now = System.currentTimeMillis()
+        pipelineDao.insert(
+            PipelineEntity(
+                name = name.trim(),
+                pipelineType = pipelineType,
+                targetUrl = targetUrl.trim(),
+                branchOrEnv = branchOrEnv.trim().ifBlank { "main" },
+                lastStatus = "READY",
+                lastRunHash = ProofOfReceiptHasher.sha256Hex("$name|$targetUrl|$now").take(16),
+                lastSummary = "Configured and ready to run",
+                updatedAtMillis = now
+            )
+        )
+    }
+
+    suspend fun executePipeline(pipeline: PipelineEntry, manifestContext: String): String {
+        val (status, runHash, summary) = NetworkClient.runPipeline(pipeline, manifestContext)
+        pipelineDao.updateRun(
+            id = pipeline.id,
+            status = status,
+            runHash = runHash,
+            summary = summary,
+            updatedAt = System.currentTimeMillis()
+        )
+        return "$status: $summary"
+    }
+
+    suspend fun deletePipeline(id: Long) {
+        pipelineDao.deleteById(id)
+    }
+
+    suspend fun saveWalletAccount(wallet: WalletAccount) {
+        walletAccountDao.insert(
+            WalletAccountEntity(
+                id = wallet.id,
+                label = wallet.label.trim(),
+                address = wallet.address.trim(),
+                networkName = wallet.networkName.trim(),
+                chainId = wallet.chainId.trim(),
+                rpcUrl = wallet.rpcUrl.trim(),
+                nativeSymbol = wallet.nativeSymbol.trim(),
+                contractAddress = wallet.contractAddress.trim(),
+                tokenDecimals = wallet.tokenDecimals,
+                lastKnownBalance = wallet.lastKnownBalance,
+                isLocalKeyProtected = wallet.isLocalKeyProtected,
+                createdAtMillis = wallet.createdAtMillis
+            )
+        )
+    }
+
+    suspend fun syncWalletBalance(wallet: WalletAccount): String {
+        val balance = NetworkClient.queryWalletBalance(wallet)
+        walletAccountDao.updateBalance(wallet.id, balance)
+        return balance
+    }
+
+    suspend fun deleteWalletAccount(id: Long) {
+        walletAccountDao.deleteById(id)
+    }
+
+    suspend fun saveBankRail(rail: BankRailAccount) {
+        bankRailDao.insert(
+            BankRailEntity(
+                id = rail.id,
+                institutionName = rail.institutionName.trim(),
+                railType = rail.railType.trim(),
+                accountLabel = rail.accountLabel.trim(),
+                accountMask = rail.accountMask.trim().takeLast(4).ifBlank { "0000" },
+                routingCode = rail.routingCode.trim(),
+                endpointUrl = rail.endpointUrl.trim(),
+                portalUrl = rail.portalUrl.trim(),
+                currency = rail.currency.trim().ifBlank { "USD" },
+                lastStatus = rail.lastStatus,
+                isPrimaryRail = rail.isPrimaryRail,
+                updatedAtMillis = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun setPrimaryBankRail(id: Long) {
+        bankRailDao.setPrimaryRail(id)
+    }
+
+    suspend fun deleteBankRail(id: Long) {
+        bankRailDao.deleteById(id)
+    }
+
+    suspend fun executeRailAction(
+        rail: BankRailAccount,
+        operationType: String,
+        amountUsd: String
+    ): String {
+        val (statusCode, summary) = NetworkClient.executeBankRailOperation(rail, operationType, amountUsd)
+        val now = System.currentTimeMillis()
+        bankRailDao.updateStatus(rail.id, summary, now)
+        railOperationLogDao.insert(
+            RailOperationLogEntity(
+                institutionName = rail.institutionName,
+                operationType = operationType,
+                amountUsd = amountUsd.ifBlank { "0.00" },
+                httpStatus = statusCode,
+                responseSummary = summary,
+                timestampMillis = now
+            )
+        )
+        // Also record in Payment Ledger with SHA-256 proof hash & serial number
+        val serial = ProofOfReceiptHasher.generateSerialNumber(now)
+        val sku = "SKU-${rail.railType.uppercase().replace(" ", "-")}"
+        val txHash = "0x" + ProofOfReceiptHasher.sha256Hex("$serial|${rail.institutionName}|$operationType|$amountUsd|$now")
+        val proof = ProofOfReceiptHasher.computeReceiptProofHash(
+            serialNumber = serial,
+            txHash = txHash,
+            skuCode = sku,
+            direction = if (operationType == "WITHDRAW") "OUTBOX" else "INBOX",
+            railOrNetwork = rail.institutionName,
+            counterparty = "${rail.railType} ••••${rail.accountMask}",
+            amount = amountUsd.ifBlank { "0.00" },
+            currency = rail.currency,
+            timestampMillis = now
+        )
+        paymentLedgerDao.insert(
+            PaymentLedgerEntity(
+                direction = if (operationType == "WITHDRAW") "OUTBOX" else "INBOX",
+                railOrNetwork = rail.institutionName,
+                counterparty = "${rail.railType} ••••${rail.accountMask}",
+                amount = amountUsd.ifBlank { "0.00" },
+                currency = rail.currency,
+                skuCode = sku,
+                serialNumber = serial,
+                txHash = txHash,
+                receiptProofHash = proof,
+                endpointUrl = rail.endpointUrl,
+                status = if (statusCode != null && statusCode in 200..299) "CONFIRMED" else "LOGGED",
+                responsePayload = summary,
+                timestampMillis = now
+            )
+        )
+        return summary
+    }
+
+    suspend fun fetchLiveMarkets(): Result<List<MarketAssetTicker>> = NetworkClient.fetchLiveMarkets()
+
+    suspend fun fetchBitcoinMempool(): BitcoinMempoolSnapshot = NetworkClient.fetchBitcoinMempool()
+
+    suspend fun queryChainTelemetry(spec: ChainSpec): RpcChainTelemetry =
+        NetworkClient.queryRpcTelemetry(spec)
 
     suspend fun saveChainSpec(spec: ChainSpec) {
         chainSpecDao.insert(
@@ -266,54 +834,5 @@ class ExtensionRepository(
     }
 
     suspend fun probeEndpoint(endpoint: String, fallbackUrl: String? = null): EndpointProbeState =
-        withContext(Dispatchers.IO) {
-            if (!UsdMetadataValidator.isValidUri(endpoint)) {
-                return@withContext EndpointProbeState.Unreachable("Invalid endpoint URI")
-            }
-            if (endpoint.startsWith("genisis-hub-app://", ignoreCase = true)) {
-                if (!fallbackUrl.isNullOrBlank()) {
-                    val webProbe = probeHttp(fallbackUrl)
-                    if (webProbe is EndpointProbeState.Reachable) {
-                        return@withContext EndpointProbeState.LinkedReady(
-                            "App deep-link + genisis-hub.com ready (HTTP ${webProbe.statusCode} · ${webProbe.latencyMs}ms)"
-                        )
-                    }
-                }
-                return@withContext EndpointProbeState.LinkedReady("App deep-link connector ready (fallback: genisis-hub.com)")
-            }
-            if (endpoint.startsWith("ws://") || endpoint.startsWith("wss://")) {
-                return@withContext EndpointProbeState.LinkedReady("WebSocket URI validated")
-            }
-            probeHttp(endpoint)
-        }
-
-    private fun probeHttp(urlText: String): EndpointProbeState {
-        val start = System.currentTimeMillis()
-        var connection: HttpURLConnection? = null
-        return try {
-            connection = (URL(urlText).openConnection() as HttpURLConnection).apply {
-                requestMethod = "HEAD"
-                connectTimeout = 4500
-                readTimeout = 4500
-                instanceFollowRedirects = true
-            }
-            var code = connection.responseCode
-            if (code == HttpURLConnection.HTTP_BAD_METHOD) {
-                connection.disconnect()
-                connection = (URL(urlText).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = 4500
-                    readTimeout = 4500
-                    instanceFollowRedirects = true
-                }
-                code = connection.responseCode
-            }
-            val latency = (System.currentTimeMillis() - start).coerceAtLeast(1L)
-            EndpointProbeState.Reachable(statusCode = code, latencyMs = latency)
-        } catch (e: Exception) {
-            EndpointProbeState.Unreachable(e.localizedMessage ?: "Host unreachable")
-        } finally {
-            connection?.disconnect()
-        }
-    }
+        NetworkClient.probeEndpoint(endpoint, fallbackUrl)
 }

@@ -2,8 +2,13 @@ package com.example.data
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import com.example.domain.BankRailAccount
 import com.example.domain.ChainSpec
+import com.example.domain.PaymentLedgerEntry
+import com.example.domain.PipelineEntry
+import com.example.domain.RailOperationLog
 import com.example.domain.UsdService
+import com.example.domain.WalletAccount
 import com.example.domain.WalletConfigProfile
 
 @Entity(tableName = "usd_services")
@@ -90,5 +95,148 @@ data class ChainSpecEntity(
         explorerUrl = explorerUrl,
         notes = notes,
         isCustom = isCustom
+    )
+}
+
+@Entity(tableName = "wallet_accounts")
+data class WalletAccountEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val label: String,
+    val address: String,
+    val networkName: String,
+    val chainId: String,
+    val rpcUrl: String,
+    val nativeSymbol: String,
+    val contractAddress: String = "",
+    val tokenDecimals: Int = 18,
+    val lastKnownBalance: String,
+    val isLocalKeyProtected: Boolean,
+    val createdAtMillis: Long
+) {
+    fun toDomain(): WalletAccount = WalletAccount(
+        id = id,
+        label = label,
+        address = address,
+        networkName = networkName,
+        chainId = chainId,
+        rpcUrl = rpcUrl,
+        nativeSymbol = nativeSymbol,
+        contractAddress = contractAddress,
+        tokenDecimals = tokenDecimals,
+        lastKnownBalance = lastKnownBalance,
+        isLocalKeyProtected = isLocalKeyProtected,
+        createdAtMillis = createdAtMillis
+    )
+}
+
+@Entity(tableName = "bank_rails")
+data class BankRailEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val institutionName: String,
+    val railType: String,
+    val accountLabel: String,
+    val accountMask: String,
+    val routingCode: String,
+    val endpointUrl: String,
+    val portalUrl: String,
+    val currency: String,
+    val lastStatus: String,
+    val isPrimaryRail: Boolean = false,
+    val updatedAtMillis: Long
+) {
+    fun toDomain(): BankRailAccount = BankRailAccount(
+        id = id,
+        institutionName = institutionName,
+        railType = railType,
+        accountLabel = accountLabel,
+        accountMask = accountMask,
+        routingCode = routingCode,
+        endpointUrl = endpointUrl,
+        portalUrl = portalUrl,
+        currency = currency,
+        lastStatus = lastStatus,
+        isPrimaryRail = isPrimaryRail,
+        updatedAtMillis = updatedAtMillis
+    )
+}
+
+@Entity(tableName = "rail_operation_logs")
+data class RailOperationLogEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val institutionName: String,
+    val operationType: String,
+    val amountUsd: String,
+    val httpStatus: Int?,
+    val responseSummary: String,
+    val timestampMillis: Long
+) {
+    fun toDomain(): RailOperationLog = RailOperationLog(
+        id = id,
+        institutionName = institutionName,
+        operationType = operationType,
+        amountUsd = amountUsd,
+        httpStatus = httpStatus,
+        responseSummary = responseSummary,
+        timestampMillis = timestampMillis
+    )
+}
+
+@Entity(tableName = "payment_ledger")
+data class PaymentLedgerEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val direction: String,
+    val railOrNetwork: String,
+    val counterparty: String,
+    val amount: String,
+    val currency: String,
+    val skuCode: String,
+    val serialNumber: String,
+    val txHash: String,
+    val receiptProofHash: String,
+    val endpointUrl: String,
+    val status: String,
+    val responsePayload: String,
+    val timestampMillis: Long
+) {
+    fun toDomain(): PaymentLedgerEntry = PaymentLedgerEntry(
+        id = id,
+        direction = direction,
+        railOrNetwork = railOrNetwork,
+        counterparty = counterparty,
+        amount = amount,
+        currency = currency,
+        skuCode = skuCode,
+        serialNumber = serialNumber,
+        txHash = txHash,
+        receiptProofHash = receiptProofHash,
+        endpointUrl = endpointUrl,
+        status = status,
+        responsePayload = responsePayload,
+        timestampMillis = timestampMillis
+    )
+}
+
+@Entity(tableName = "pipelines")
+data class PipelineEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    val pipelineType: String,
+    val targetUrl: String,
+    val branchOrEnv: String,
+    val lastStatus: String,
+    val lastRunHash: String,
+    val lastSummary: String,
+    val updatedAtMillis: Long
+) {
+    fun toDomain(): PipelineEntry = PipelineEntry(
+        id = id,
+        name = name,
+        pipelineType = pipelineType,
+        targetUrl = targetUrl,
+        branchOrEnv = branchOrEnv,
+        lastStatus = lastStatus,
+        lastRunHash = lastRunHash,
+        lastSummary = lastSummary,
+        updatedAtMillis = updatedAtMillis
     )
 }

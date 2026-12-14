@@ -16,15 +16,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.MenuBook
-import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.ShowChart
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.ShowChart
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,15 +57,17 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.ui.ExtensionViewModel
 import com.example.ui.screens.CatalogScreen
+import com.example.ui.screens.MarketsScreen
 import com.example.ui.screens.ProfilesScreen
-import com.example.ui.screens.SecurityScreen
 import com.example.ui.screens.ServicesScreen
+import com.example.ui.screens.WalletsRailsScreen
 import com.example.ui.theme.ISDExtensionTheme
 
 const val ROUTE_SERVICES = "services"
+const val ROUTE_WALLETS = "wallets"
+const val ROUTE_MARKETS = "markets"
 const val ROUTE_CATALOG = "catalog"
 const val ROUTE_PROFILES = "profiles"
-const val ROUTE_SECURITY = "security"
 
 private data class NavDestination(
     val route: String,
@@ -82,6 +86,20 @@ private val destinations = listOf(
         testTag = "nav_tab_services"
     ),
     NavDestination(
+        route = ROUTE_WALLETS,
+        labelRes = R.string.nav_wallets,
+        selectedIcon = Icons.Filled.AccountBalanceWallet,
+        unselectedIcon = Icons.Outlined.AccountBalanceWallet,
+        testTag = "nav_tab_wallets"
+    ),
+    NavDestination(
+        route = ROUTE_MARKETS,
+        labelRes = R.string.nav_markets,
+        selectedIcon = Icons.Filled.ShowChart,
+        unselectedIcon = Icons.Outlined.ShowChart,
+        testTag = "nav_tab_markets"
+    ),
+    NavDestination(
         route = ROUTE_CATALOG,
         labelRes = R.string.nav_catalog,
         selectedIcon = Icons.Filled.MenuBook,
@@ -94,13 +112,6 @@ private val destinations = listOf(
         selectedIcon = Icons.Filled.AccountTree,
         unselectedIcon = Icons.Outlined.AccountTree,
         testTag = "nav_tab_profiles"
-    ),
-    NavDestination(
-        route = ROUTE_SECURITY,
-        labelRes = R.string.nav_security,
-        selectedIcon = Icons.Filled.Shield,
-        unselectedIcon = Icons.Outlined.Shield,
-        testTag = "nav_tab_security"
     )
 )
 
@@ -182,7 +193,7 @@ fun IsdExtensionApp(
                                         contentDescription = stringResource(dest.labelRes)
                                     )
                                 },
-                                label = { Text(stringResource(dest.labelRes)) },
+                                label = { Text(stringResource(dest.labelRes), maxLines = 1) },
                                 modifier = Modifier.testTag(dest.testTag)
                             )
                         }
@@ -212,7 +223,7 @@ fun IsdExtensionApp(
                                         contentDescription = stringResource(dest.labelRes)
                                     )
                                 },
-                                label = { Text(stringResource(dest.labelRes)) },
+                                label = { Text(stringResource(dest.labelRes), maxLines = 1) },
                                 modifier = Modifier.testTag(dest.testTag)
                             )
                         }
@@ -249,7 +260,63 @@ fun IsdExtensionApp(
                                 onSubmitAddForm = viewModel::submitNewService,
                                 onProbeEndpoint = viewModel::probeServiceEndpoint,
                                 onDeleteService = viewModel::deleteService,
+                                onOpenPipelineForm = viewModel::openPipelineForm,
+                                onDismissPipelineForm = viewModel::dismissPipelineForm,
+                                onUpdatePipelineForm = viewModel::updatePipelineForm,
+                                onSavePipeline = viewModel::savePipeline,
+                                onRunPipeline = viewModel::runPipeline,
+                                onDeletePipeline = viewModel::deletePipeline,
                                 onShowMessage = viewModel::showMessage
+                            )
+                        }
+                        composable(ROUTE_WALLETS) {
+                            WalletsRailsScreen(
+                                uiState = uiState,
+                                onGenerateWallet = viewModel::generateLocalProtectedWallet,
+                                onOpenWalletForm = viewModel::openWalletForm,
+                                onDismissWalletForm = viewModel::dismissWalletForm,
+                                onUpdateWalletForm = viewModel::updateWalletForm,
+                                onSaveWatchedWallet = viewModel::saveWatchedWallet,
+                                onSyncWalletBalance = viewModel::syncWalletBalance,
+                                onSyncAllWallets = viewModel::syncAllWallets,
+                                onDeleteWallet = viewModel::deleteWalletAccount,
+                                onOpenBankRailForm = viewModel::openBankRailForm,
+                                onDismissBankRailForm = viewModel::dismissBankRailForm,
+                                onUpdateBankRailForm = viewModel::updateBankRailForm,
+                                onSaveBankRail = viewModel::saveBankRail,
+                                onSetPrimaryBankRail = viewModel::setPrimaryBankRail,
+                                onDeleteBankRail = viewModel::deleteBankRail,
+                                onOpenRailAction = viewModel::openRailActionDialog,
+                                onDismissRailAction = viewModel::dismissRailActionDialog,
+                                onUpdateRailActionAmount = viewModel::updateRailActionAmount,
+                                onExecuteRailAction = viewModel::executeRailAction,
+                                onSelectLedgerFilter = viewModel::setLedgerDirectionFilter,
+                                onOpenLedgerComposer = { viewModel.openLedgerComposer() },
+                                onOpenExternalTransfer = {
+                                    viewModel.openLedgerComposer(
+                                        defaultDirection = "OUTBOX",
+                                        defaultRail = "Zelle",
+                                        defaultEndpoint = "https://www.zellepay.com"
+                                    )
+                                },
+                                onDismissLedgerComposer = viewModel::dismissLedgerComposer,
+                                onUpdateLedgerComposer = viewModel::updateLedgerComposer,
+                                onSaveLedgerDraft = viewModel::saveLedgerDraft,
+                                onSaveAndDispatchLedger = viewModel::sendOrReceiveLiveNow,
+                                onDispatchLedgerEntry = viewModel::dispatchLedgerEntry,
+                                onVerifyLedgerEntry = viewModel::verifyLedgerEntry,
+                                onDeleteLedgerEntry = viewModel::deleteLedgerEntry,
+                                onShowMessage = viewModel::showMessage
+                            )
+                        }
+                        composable(ROUTE_MARKETS) {
+                            MarketsScreen(
+                                uiState = uiState,
+                                onSearchQueryChange = viewModel::updateMarketsSearchQuery,
+                                onRefreshMarkets = viewModel::refreshMarkets,
+                                onRefreshMempool = viewModel::refreshBitcoinMempool,
+                                onToggleLiveStream = viewModel::toggleLiveStream,
+                                onQueryChainTelemetry = viewModel::queryChainTelemetry
                             )
                         }
                         composable(ROUTE_CATALOG) {
@@ -278,11 +345,7 @@ fun IsdExtensionApp(
                                     viewModel.linkAllConnectors()
                                     navigateTo(ROUTE_SERVICES)
                                 },
-                                onViewConnectors = { navigateTo(ROUTE_SERVICES) }
-                            )
-                        }
-                        composable(ROUTE_SECURITY) {
-                            SecurityScreen(
+                                onViewConnectors = { navigateTo(ROUTE_SERVICES) },
                                 onVerifyHubConnectors = {
                                     viewModel.linkAllConnectors()
                                     navigateTo(ROUTE_SERVICES)

@@ -57,6 +57,8 @@ object GenisisHubEndpoints {
     const val WEB_URL = "https://genisis-hub.com"
     const val APP_DEEP_LINK = "genisis-hub-app://connect"
     const val APP_WEB_FALLBACK = "https://genisis-hub.com/app"
+    const val MORPHIUS_USD_URL = "https://morphiususd.base44.app"
+    const val TECHBID_URL = "https://techbid.com"
 }
 
 object VaultNetSecurityCatalog {

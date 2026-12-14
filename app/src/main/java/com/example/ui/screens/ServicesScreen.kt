@@ -54,13 +54,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -73,9 +80,11 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.EndpointProbeState
 import com.example.domain.GenisisHubEndpoints
+import com.example.domain.PipelineEntry
 import com.example.domain.UsdService
 import com.example.ui.AddServiceFormState
 import com.example.ui.ExtensionUiState
+import com.example.ui.PipelineFormState
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -99,12 +108,19 @@ fun ServicesScreen(
     onSubmitAddForm: () -> Unit,
     onProbeEndpoint: (UsdService) -> Unit,
     onDeleteService: (Long) -> Unit,
+    onOpenPipelineForm: () -> Unit,
+    onDismissPipelineForm: () -> Unit,
+    onUpdatePipelineForm: ((PipelineFormState) -> PipelineFormState) -> Unit,
+    onSavePipeline: () -> Unit,
+    onRunPipeline: (PipelineEntry) -> Unit,
+    onDeletePipeline: (PipelineEntry) -> Unit,
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val gridLineColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)
     val activeProfile = uiState.activeProfile
+    var selectedSubTab by rememberSaveable { mutableIntStateOf(0) }
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
@@ -112,6 +128,26 @@ fun ServicesScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            item {
+                val tabs = listOf(
+                    stringResource(R.string.services_tab_connectors),
+                    stringResource(R.string.services_tab_pipelines)
+                )
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    tabs.forEachIndexed { idx, label ->
+                        SegmentedButton(
+                            selected = selectedSubTab == idx,
+                            onClick = { selectedSubTab = idx },
+                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = tabs.size),
+                            modifier = Modifier.testTag("services_subtab_$idx")
+                        ) {
+                            Text(label, maxLines = 1)
+                        }
+                    }
+                }
+            }
+
+            if (selectedSubTab == 0) {
             item {
                 Surface(
                     shape = MaterialTheme.shapes.large,
@@ -261,6 +297,57 @@ fun ServicesScreen(
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(stringResource(R.string.hub_open_app), maxLines = 1)
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    launchConnectorUri(
+                                        context = context,
+                                        primaryUri = onBuildLinkedUri(GenisisHubEndpoints.MORPHIUS_USD_URL),
+                                        fallbackUri = null,
+                                        onMessage = onShowMessage
+                                    )
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("open_morphius_usd_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("morphiususd", maxLines = 1)
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    launchConnectorUri(
+                                        context = context,
+                                        primaryUri = onBuildLinkedUri(GenisisHubEndpoints.TECHBID_URL),
+                                        fallbackUri = null,
+                                        onMessage = onShowMessage
+                                    )
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("open_techbid_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("techbid", maxLines = 1)
                             }
                         }
 
@@ -427,6 +514,23 @@ fun ServicesScreen(
                 }
             }
 
+            } else {
+                item {
+                    PipelineHeaderCard(
+                        pipelineCount = uiState.pipelines.size,
+                        onOpenPipelineForm = onOpenPipelineForm
+                    )
+                }
+                items(uiState.pipelines, key = { "pipe-${it.id}" }) { pipeline ->
+                    PipelineEntryCard(
+                        pipeline = pipeline,
+                        isRunning = pipeline.id in uiState.runningPipelineIds,
+                        onRun = { onRunPipeline(pipeline) },
+                        onDelete = { onDeletePipeline(pipeline) }
+                    )
+                }
+            }
+
             item { Spacer(modifier = Modifier.height(72.dp)) }
         }
 
@@ -444,6 +548,21 @@ fun ServicesScreen(
                     onProtocolsChange = onFormProtocolsChange,
                     onCancel = onDismissAddForm,
                     onSave = onSubmitAddForm
+                )
+            }
+        }
+
+        if (uiState.pipelineForm.isOpen) {
+            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ModalBottomSheet(
+                onDismissRequest = onDismissPipelineForm,
+                sheetState = sheetState
+            ) {
+                AddPipelineSheetContent(
+                    form = uiState.pipelineForm,
+                    onUpdateForm = onUpdatePipelineForm,
+                    onCancel = onDismissPipelineForm,
+                    onSave = onSavePipeline
                 )
             }
         }
