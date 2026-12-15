@@ -2,8 +2,11 @@ package com.example.data
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import com.example.domain.AccountingCategory
+import com.example.domain.AccountingEntry
 import com.example.domain.BankRailAccount
 import com.example.domain.ChainSpec
+import com.example.domain.ComplianceRecord
 import com.example.domain.ContentFeedSource
 import com.example.domain.MediaAssetItem
 import com.example.domain.MediaAssetKind
@@ -145,6 +148,8 @@ data class BankRailEntity(
     val currency: String,
     val lastStatus: String,
     val isPrimaryRail: Boolean = false,
+    val verificationStatus: String = "UNVERIFIED",
+    val microDepositNote: String = "",
     val updatedAtMillis: Long
 ) {
     fun toDomain(): BankRailAccount = BankRailAccount(
@@ -159,6 +164,8 @@ data class BankRailEntity(
         currency = currency,
         lastStatus = lastStatus,
         isPrimaryRail = isPrimaryRail,
+        verificationStatus = verificationStatus,
+        microDepositNote = microDepositNote,
         updatedAtMillis = updatedAtMillis
     )
 }
@@ -289,3 +296,80 @@ data class ContentFeedSourceEntity(
         lastStatus = lastStatus
     )
 }
+
+@Entity(tableName = "accounting_entries")
+data class AccountingEntryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val category: String,
+    val title: String,
+    val counterparty: String,
+    val railOrNetwork: String,
+    val referenceNumber: String,
+    val grossAmountUsd: Double,
+    val withholdingPct: Double,
+    val withheldAmountUsd: Double,
+    val netAmountUsd: Double,
+    val balanceDeltaUsd: Double,
+    val memo: String,
+    val metadataTags: String,
+    val status: String,
+    val sha256ProofHash: String,
+    val timestampMillis: Long
+) {
+    fun toDomain(): AccountingEntry = AccountingEntry(
+        id = id,
+        category = AccountingCategory.fromName(category),
+        title = title,
+        counterparty = counterparty,
+        railOrNetwork = railOrNetwork,
+        referenceNumber = referenceNumber,
+        grossAmountUsd = grossAmountUsd,
+        withholdingPct = withholdingPct,
+        withheldAmountUsd = withheldAmountUsd,
+        netAmountUsd = netAmountUsd,
+        balanceDeltaUsd = balanceDeltaUsd,
+        memo = memo,
+        metadataTags = metadataTags,
+        status = status,
+        sha256ProofHash = sha256ProofHash,
+        timestampMillis = timestampMillis
+    )
+}
+
+@Entity(tableName = "compliance_records")
+data class ComplianceRecordEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val institutionOrNetwork: String,
+    val targetKind: String,
+    val routingOrChainRef: String,
+    val chexSystemsStatus: String,
+    val chexScoreOrRef: String,
+    val iraPlanType: String,
+    val iraAuditStatus: String,
+    val iraTaxYear: Int,
+    val giinCode: String,
+    val withholdingRatePct: Double,
+    val backPayWithholdingPct: Double,
+    val isCustom: Boolean,
+    val notes: String,
+    val updatedAtMillis: Long
+) {
+    fun toDomain(): ComplianceRecord = ComplianceRecord(
+        id = id,
+        institutionOrNetwork = institutionOrNetwork,
+        targetKind = targetKind,
+        routingOrChainRef = routingOrChainRef,
+        chexSystemsStatus = chexSystemsStatus,
+        chexScoreOrRef = chexScoreOrRef,
+        iraPlanType = iraPlanType,
+        iraAuditStatus = iraAuditStatus,
+        iraTaxYear = iraTaxYear,
+        giinCode = giinCode,
+        withholdingRatePct = withholdingRatePct,
+        backPayWithholdingPct = backPayWithholdingPct,
+        isCustom = isCustom,
+        notes = notes,
+        updatedAtMillis = updatedAtMillis
+    )
+}
+

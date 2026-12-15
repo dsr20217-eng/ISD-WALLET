@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VerifiedUser
@@ -61,7 +62,9 @@ fun LedgerHeaderAndFilters(
     selectedFilter: String,
     totalCount: Int,
     onSelectFilter: (String) -> Unit,
-    onOpenComposer: () -> Unit
+    onOpenComposer: () -> Unit,
+    onExportPdf: () -> Unit = {},
+    onSharePdf: () -> Unit = {}
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Surface(
@@ -107,6 +110,33 @@ fun LedgerHeaderAndFilters(
                     Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.ledger_compose_draft))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = onExportPdf,
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("export_statement_pdf_button")
+                    ) {
+                        Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Save Statement PDF", maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = onSharePdf,
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("share_statement_pdf_button")
+                    ) {
+                        Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Share PDF", maxLines = 1)
+                    }
                 }
             }
         }
@@ -337,6 +367,7 @@ fun LedgerEntryCard(
 @Composable
 fun LedgerComposerSheetContent(
     form: LedgerComposerState,
+    maxAmountResolver: (String) -> String = { "25000.00" },
     onUpdateForm: ((LedgerComposerState) -> LedgerComposerState) -> Unit,
     onCancel: () -> Unit,
     onSave: () -> Unit,
@@ -438,7 +469,10 @@ fun LedgerComposerSheetContent(
                 .fillMaxWidth()
                 .testTag("input_ledger_counterparty")
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             OutlinedTextField(
                 value = form.amount,
                 onValueChange = { v -> onUpdateForm { it.copy(amount = v) } },
@@ -451,8 +485,19 @@ fun LedgerComposerSheetContent(
                 onValueChange = { v -> onUpdateForm { it.copy(currency = v) } },
                 label = { Text("Currency") },
                 singleLine = true,
-                modifier = Modifier.weight(0.7f)
+                modifier = Modifier.weight(0.55f)
             )
+            FilledTonalButton(
+                onClick = {
+                    val maxVal = maxAmountResolver(form.currency)
+                    onUpdateForm { it.copy(amount = maxVal) }
+                },
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("ledger_max_balance_button")
+            ) {
+                Text("MAX", maxLines = 1)
+            }
         }
         OutlinedTextField(
             value = form.skuCode,

@@ -29,8 +29,11 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -67,17 +70,22 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.domain.AccountingCalculator
+import com.example.domain.BalanceSweepCalculator
 import com.example.domain.BankRailAccount
 import com.example.domain.FinancialDirectoryCatalog
+import com.example.domain.FraudProtectionConfig
 import com.example.domain.InstitutionTemplate
 import com.example.domain.PaymentLedgerEntry
 import com.example.domain.RailOperationLog
 import com.example.domain.ThirdPartyAppBridge
 import com.example.domain.WalletAccount
+import com.example.ui.AccountingUiState
 import com.example.ui.BankRailFormState
 import com.example.ui.ExtensionUiState
 import com.example.ui.LedgerComposerState
 import com.example.ui.WalletFormState
+import com.example.ui.components.CapabilitiesHubCard
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -86,6 +94,17 @@ import java.util.Locale
 @Composable
 fun WalletsRailsScreen(
     uiState: ExtensionUiState,
+    accountingState: AccountingUiState,
+    fraudConfig: FraudProtectionConfig,
+    onToggleAdvancedMode: (Boolean) -> Unit,
+    onToggleUncappedMax: (Boolean) -> Unit,
+    onQuickWriteECheck: () -> Unit,
+    onQuickRunPayroll: () -> Unit,
+    onOpenAccountingDiamond: () -> Unit,
+    onOpenMarkets: () -> Unit,
+    onOpenMediaStudio: () -> Unit,
+    onOpenServicesConnectors: () -> Unit,
+    onOpenCatalogDns: () -> Unit,
     onGenerateWallet: () -> Unit,
     onOpenWalletForm: () -> Unit,
     onDismissWalletForm: () -> Unit,
@@ -114,11 +133,20 @@ fun WalletsRailsScreen(
     onDispatchLedgerEntry: (PaymentLedgerEntry) -> Unit,
     onVerifyLedgerEntry: (PaymentLedgerEntry) -> Unit,
     onDeleteLedgerEntry: (PaymentLedgerEntry) -> Unit,
+    onOpenMicroDeposit: (BankRailAccount) -> Unit,
+    onDismissMicroDeposit: () -> Unit,
+    onUpdateMicroDepositAmounts: (String, String) -> Unit,
+    onInitiateMicroDeposit: (BankRailAccount) -> Unit,
+    onVerifyMicroDeposit: () -> Unit,
+    onExportStatementPdf: () -> Unit,
+    onShareStatementPdf: () -> Unit,
+    onOpenSecurityForms: () -> Unit,
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var selectedSubTab by rememberSaveable { mutableIntStateOf(0) }
+    val primaryBankRail = uiState.bankRails.firstOrNull { it.isPrimaryRail } ?: uiState.bankRails.firstOrNull()
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
@@ -127,37 +155,37 @@ fun WalletsRailsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.AccountBalanceWallet,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = stringResource(R.string.wallets_title),
-                                style = MaterialTheme.typography.headlineMedium
-                            )
+                CapabilitiesHubCard(
+                    extensionState = uiState,
+                    accountingState = accountingState,
+                    onToggleAdvancedMode = onToggleAdvancedMode,
+                    onToggleUncappedMax = onToggleUncappedMax,
+                    onQuickZelleSend = onOpenExternalTransfer,
+                    onQuickSyncAllWallets = onSyncAllWallets,
+                    onQuickBankDeposit = {
+                        if (primaryBankRail != null) {
+                            onOpenRailAction(primaryBankRail, "DEPOSIT")
+                        } else {
+                            selectedSubTab = 1
                         }
-                        Text(
-                            text = stringResource(R.string.wallets_subtitle),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                    },
+                    onQuickBankWithdraw = {
+                        if (primaryBankRail != null) {
+                            onOpenRailAction(primaryBankRail, "WITHDRAW")
+                        } else {
+                            selectedSubTab = 1
+                        }
+                    },
+                    onQuickWriteECheck = onQuickWriteECheck,
+                    onQuickRunPayroll = onQuickRunPayroll,
+                    onExportStatementPdf = onExportStatementPdf,
+                    onOpenAccountingDiamond = onOpenAccountingDiamond,
+                    onOpenMarkets = onOpenMarkets,
+                    onOpenMediaStudio = onOpenMediaStudio,
+                    onOpenServicesConnectors = onOpenServicesConnectors,
+                    onOpenCatalogDns = onOpenCatalogDns,
+                    onOpenSecurityProfiles = onOpenSecurityForms
+                )
             }
 
             item {
@@ -181,19 +209,21 @@ fun WalletsRailsScreen(
             }
 
             if (selectedSubTab == 0) {
-                item {
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "Live on-chain RPC queries for ETH, USDC, USDT, LINK & BTC. Synthetic 'unlimited' balances cannot be fabricated; real fiat/token transfers require live wallet signing or Secrets credentials.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(12.dp)
-                        )
+                if (accountingState.isAdvancedMode) {
+                    item {
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Live on-chain RPC queries for ETH, USDC, USDT, LINK & BTC. Transfers require hardware/KeyStore signing or configured Secrets credentials.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
                     }
                 }
                 item {
@@ -240,8 +270,10 @@ fun WalletsRailsScreen(
                 }
 
                 items(uiState.walletAccounts, key = { it.id }) { wallet ->
+                    val usdValuation = accountingState.appwideBalances.walletUsdValuations[wallet.id] ?: 0.0
                     WalletAccountCard(
                         wallet = wallet,
+                        liveUsdValuation = usdValuation,
                         isSyncing = wallet.id in uiState.syncingWalletIds,
                         onSync = { onSyncWalletBalance(wallet) },
                         onSendUri = {
@@ -350,13 +382,17 @@ fun WalletsRailsScreen(
                 }
 
                 items(uiState.bankRails, key = { it.id }) { rail ->
+                    val recordedNet = accountingState.appwideBalances.railNetRecordedUsd[rail.institutionName] ?: 0.0
                     BankRailCard(
                         rail = rail,
+                        recordedNetUsd = recordedNet,
+                        maxCeilingDisplay = accountingState.appwideBalances.maxSingleTxCeilingDisplay,
                         isRunning = rail.id in uiState.runningRailIds,
                         onSetPrimary = { onSetPrimaryBankRail(rail) },
                         onDeposit = { onOpenRailAction(rail, "DEPOSIT") },
                         onWithdraw = { onOpenRailAction(rail, "WITHDRAW") },
                         onPayroll = { onOpenRailAction(rail, "PAYROLL") },
+                        onVerifyMicroDeposit = { onOpenMicroDeposit(rail) },
                         onOpenPortal = { openWalletIntent(context, Uri.parse(rail.portalUrl), onShowMessage) },
                         onDelete = { onDeleteBankRail(rail) }
                     )
@@ -380,7 +416,9 @@ fun WalletsRailsScreen(
                         selectedFilter = uiState.ledgerDirectionFilter,
                         totalCount = uiState.ledgerEntries.size,
                         onSelectFilter = onSelectLedgerFilter,
-                        onOpenComposer = onOpenLedgerComposer
+                        onOpenComposer = onOpenLedgerComposer,
+                        onExportPdf = onExportStatementPdf,
+                        onSharePdf = onShareStatementPdf
                     )
                 }
 
@@ -585,13 +623,34 @@ fun WalletsRailsScreen(
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Dispatches a live HTTPS request to ${activeDialogRail.endpointUrl} using configured Secrets/webhook payload.")
-                        OutlinedTextField(
-                            value = uiState.railActionDialog.amountUsd,
-                            onValueChange = onUpdateRailActionAmount,
-                            label = { Text("Amount (USD)") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = uiState.railActionDialog.amountUsd,
+                                onValueChange = onUpdateRailActionAmount,
+                                label = { Text("Amount (USD)") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            FilledTonalButton(
+                                onClick = {
+                                    val maxAmt = BalanceSweepCalculator.resolveMaxAmountInput(
+                                        currency = "USD",
+                                        snapshot = accountingState.appwideBalances,
+                                        wallets = uiState.walletAccounts,
+                                        fraudConfig = fraudConfig
+                                    )
+                                    onUpdateRailActionAmount(maxAmt)
+                                },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("rail_dialog_max_button")
+                            ) {
+                                Text("MAX", maxLines = 1)
+                            }
+                        }
                     }
                 },
                 confirmButton = {
@@ -613,6 +672,69 @@ fun WalletsRailsScreen(
             )
         }
 
+        val microRail = uiState.microDepositDialog.rail
+        if (microRail != null) {
+            AlertDialog(
+                onDismissRequest = onDismissMicroDeposit,
+                title = { Text("Verify Bank · ${microRail.institutionName}") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Confirm ownership of ••••${microRail.accountMask} (${microRail.routingCode}) using two small micro-deposit amounts.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        if (microRail.microDepositNote.isNotBlank() && microRail.verificationStatus == "PENDING_MICRO_DEPOSIT") {
+                            Text(
+                                text = "Challenge amounts: ${microRail.microDepositNote.replace("|", " & ")}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        if (uiState.microDepositDialog.errorText != null) {
+                            Text(uiState.microDepositDialog.errorText, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
+                        OutlinedButton(
+                            onClick = { onInitiateMicroDeposit(microRail) },
+                            modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("initiate_micro_deposit_button")
+                        ) {
+                            Text("Send / Refresh 2 Small Deposit Challenge")
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = uiState.microDepositDialog.cent1,
+                                onValueChange = { c1 -> onUpdateMicroDepositAmounts(c1, uiState.microDepositDialog.cent2) },
+                                label = { Text("Deposit 1 ($)") },
+                                placeholder = { Text("0.18") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f).testTag("micro_deposit_1_input")
+                            )
+                            OutlinedTextField(
+                                value = uiState.microDepositDialog.cent2,
+                                onValueChange = { c2 -> onUpdateMicroDepositAmounts(uiState.microDepositDialog.cent1, c2) },
+                                label = { Text("Deposit 2 ($)") },
+                                placeholder = { Text("0.28") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f).testTag("micro_deposit_2_input")
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = onVerifyMicroDeposit,
+                        modifier = Modifier.testTag("confirm_micro_deposit_button")
+                    ) {
+                        Text("Verify Bank")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = onDismissMicroDeposit) {
+                        Text(stringResource(R.string.action_cancel))
+                    }
+                }
+            )
+        }
+
         if (uiState.ledgerComposer.isOpen) {
             val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
             ModalBottomSheet(
@@ -621,6 +743,14 @@ fun WalletsRailsScreen(
             ) {
                 LedgerComposerSheetContent(
                     form = uiState.ledgerComposer,
+                    maxAmountResolver = { currency ->
+                        BalanceSweepCalculator.resolveMaxAmountInput(
+                            currency = currency,
+                            snapshot = accountingState.appwideBalances,
+                            wallets = uiState.walletAccounts,
+                            fraudConfig = fraudConfig
+                        )
+                    },
                     onUpdateForm = onUpdateLedgerComposer,
                     onCancel = onDismissLedgerComposer,
                     onSave = onSaveLedgerDraft,
@@ -635,6 +765,7 @@ fun WalletsRailsScreen(
 @Composable
 private fun WalletAccountCard(
     wallet: WalletAccount,
+    liveUsdValuation: Double,
     isSyncing: Boolean,
     onSync: () -> Unit,
     onSendUri: () -> Unit,
@@ -713,6 +844,11 @@ private fun WalletAccountCard(
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary
                     )
+                    Text(
+                        text = "Max Available Valuation: ${AccountingCalculator.formatUsd(liveUsdValuation)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
                 }
             }
 
@@ -761,11 +897,14 @@ private fun WalletAccountCard(
 @Composable
 private fun BankRailCard(
     rail: BankRailAccount,
+    recordedNetUsd: Double,
+    maxCeilingDisplay: String,
     isRunning: Boolean,
     onSetPrimary: () -> Unit,
     onDeposit: () -> Unit,
     onWithdraw: () -> Unit,
     onPayroll: () -> Unit,
+    onVerifyMicroDeposit: () -> Unit,
     onOpenPortal: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -790,15 +929,32 @@ private fun BankRailCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    if (rail.isPrimaryRail) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (rail.isPrimaryRail) {
+                            Surface(
+                                shape = MaterialTheme.shapes.small,
+                                color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f)
+                            ) {
+                                Text(
+                                    text = "MAIN RAIL",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.tertiary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
                         Surface(
                             shape = MaterialTheme.shapes.small,
-                            color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f)
+                            color = if (rail.verificationStatus == "VERIFIED") {
+                                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            }
                         ) {
                             Text(
-                                text = "MAIN DEPOSIT / WITHDRAW",
+                                text = rail.verificationStatus.replace("_", " "),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.tertiary,
+                                color = if (rail.verificationStatus == "VERIFIED") MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
                         }
@@ -831,12 +987,17 @@ private fun BankRailCard(
             ) {
                 Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(rail.endpointUrl, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        text = "Recorded Net: ${AccountingCalculator.formatUsd(recordedNetUsd, showPlus = true)}  ·  Max Ceiling: $maxCeilingDisplay",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
                     Text("Status: ${rail.lastStatus}", style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilledTonalButton(
+                Button(
                     onClick = onDeposit,
                     enabled = !isRunning,
                     modifier = Modifier.weight(1f).minimumInteractiveComponentSize()
@@ -855,17 +1016,30 @@ private fun BankRailCard(
                     enabled = !isRunning,
                     modifier = Modifier.weight(1f).minimumInteractiveComponentSize()
                 ) {
-                    Text("Payroll", maxLines = 1)
+                    Text("Pay", maxLines = 1)
                 }
             }
 
-            OutlinedButton(
-                onClick = onOpenPortal,
-                modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize()
-            ) {
-                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Open Official Portal")
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(
+                    onClick = onVerifyMicroDeposit,
+                    modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("verify_micro_deposit_button_${rail.id}")
+                ) {
+                    Icon(Icons.Filled.VerifiedUser, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = if (rail.verificationStatus == "VERIFIED") "Verified" else "Verify Deposits",
+                        maxLines = 1
+                    )
+                }
+                OutlinedButton(
+                    onClick = onOpenPortal,
+                    modifier = Modifier.weight(1f).minimumInteractiveComponentSize()
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Portal", maxLines = 1)
+                }
             }
         }
     }

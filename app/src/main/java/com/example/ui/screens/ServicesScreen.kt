@@ -93,6 +93,7 @@ import java.util.Locale
 @Composable
 fun ServicesScreen(
     uiState: ExtensionUiState,
+    isAdvancedMode: Boolean,
     onSearchQueryChange: (String) -> Unit,
     onProtocolSelected: (String?) -> Unit,
     onLinkAllConnectors: () -> Unit,
@@ -128,26 +129,28 @@ fun ServicesScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            item {
-                val tabs = listOf(
-                    stringResource(R.string.services_tab_connectors),
-                    stringResource(R.string.services_tab_pipelines)
-                )
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    tabs.forEachIndexed { idx, label ->
-                        SegmentedButton(
-                            selected = selectedSubTab == idx,
-                            onClick = { selectedSubTab = idx },
-                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = tabs.size),
-                            modifier = Modifier.testTag("services_subtab_$idx")
-                        ) {
-                            Text(label, maxLines = 1)
+            if (isAdvancedMode) {
+                item {
+                    val tabs = listOf(
+                        stringResource(R.string.services_tab_connectors),
+                        stringResource(R.string.services_tab_pipelines)
+                    )
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        tabs.forEachIndexed { idx, label ->
+                            SegmentedButton(
+                                selected = selectedSubTab == idx,
+                                onClick = { selectedSubTab = idx },
+                                shape = SegmentedButtonDefaults.itemShape(index = idx, count = tabs.size),
+                                modifier = Modifier.testTag("services_subtab_$idx")
+                            ) {
+                                Text(label, maxLines = 1)
+                            }
                         }
                     }
                 }
             }
 
-            if (selectedSubTab == 0) {
+            if (selectedSubTab == 0 || !isAdvancedMode) {
             item {
                 Surface(
                     shape = MaterialTheme.shapes.large,
@@ -213,7 +216,7 @@ fun ServicesScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
-                        if (activeProfile != null) {
+                        if (isAdvancedMode && activeProfile != null) {
                             Surface(
                                 onClick = onNavigateToProfiles,
                                 shape = MaterialTheme.shapes.small,

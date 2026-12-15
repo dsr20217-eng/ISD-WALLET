@@ -104,6 +104,15 @@ interface BankRailDao {
     @Query("UPDATE bank_rails SET lastStatus = :status, updatedAtMillis = :updatedAt WHERE id = :id")
     suspend fun updateStatus(id: Long, status: String, updatedAt: Long)
 
+    @Query("UPDATE bank_rails SET verificationStatus = :verificationStatus, microDepositNote = :note, lastStatus = :status, updatedAtMillis = :updatedAt WHERE id = :id")
+    suspend fun updateVerification(
+        id: Long,
+        verificationStatus: String,
+        note: String,
+        status: String,
+        updatedAt: Long
+    )
+
     @Query("UPDATE bank_rails SET isPrimaryRail = CASE WHEN id = :id THEN 1 ELSE 0 END")
     suspend fun setPrimaryRail(id: Long)
 
@@ -203,3 +212,40 @@ interface ContentFeedSourceDao {
     @Query("DELETE FROM content_feed_sources WHERE id = :id")
     suspend fun deleteById(id: Long)
 }
+
+@Dao
+interface AccountingEntryDao {
+    @Query("SELECT * FROM accounting_entries ORDER BY timestampMillis DESC, id DESC")
+    fun observeAll(): Flow<List<AccountingEntryEntity>>
+
+    @Query("SELECT COUNT(*) FROM accounting_entries")
+    suspend fun count(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entity: AccountingEntryEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(entities: List<AccountingEntryEntity>)
+
+    @Query("DELETE FROM accounting_entries WHERE id = :id")
+    suspend fun deleteById(id: Long)
+}
+
+@Dao
+interface ComplianceRecordDao {
+    @Query("SELECT * FROM compliance_records ORDER BY isCustom DESC, targetKind ASC, updatedAtMillis DESC, id DESC")
+    fun observeAll(): Flow<List<ComplianceRecordEntity>>
+
+    @Query("SELECT COUNT(*) FROM compliance_records")
+    suspend fun count(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entity: ComplianceRecordEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(entities: List<ComplianceRecordEntity>)
+
+    @Query("DELETE FROM compliance_records WHERE id = :id")
+    suspend fun deleteById(id: Long)
+}
+

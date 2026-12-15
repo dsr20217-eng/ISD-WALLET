@@ -49,9 +49,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.domain.AccountingCalculator
 import com.example.domain.ChainSpec
 import com.example.domain.MarketAssetTicker
 import com.example.ui.ExtensionUiState
+import com.example.ui.GovernanceUiState
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -60,9 +62,13 @@ import java.util.Locale
 @Composable
 fun MarketsScreen(
     uiState: ExtensionUiState,
+    governanceState: GovernanceUiState,
+    syncedCryptoTotalUsd: Double = 0.0,
+    maxCeilingDisplay: String = "$25,000.00",
     onSearchQueryChange: (String) -> Unit,
     onRefreshMarkets: () -> Unit,
     onRefreshMempool: () -> Unit,
+    onRefreshTreasury: () -> Unit,
     onToggleLiveStream: () -> Unit,
     onQueryChainTelemetry: (ChainSpec) -> Unit,
     modifier: Modifier = Modifier
@@ -157,6 +163,11 @@ fun MarketsScreen(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
+                    Text(
+                        text = "Synced Wallets Valuation: ${AccountingCalculator.formatUsd(syncedCryptoTotalUsd)}  ·  Tx Max Ceiling: $maxCeilingDisplay",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
             }
         }
@@ -186,6 +197,12 @@ fun MarketsScreen(
                     snapshot = uiState.bitcoinMempool,
                     isLoading = uiState.isMempoolLoading,
                     onRefresh = onRefreshMempool
+                )
+            }
+            item {
+                TreasuryRatesCard(
+                    governanceState = governanceState,
+                    onRefresh = onRefreshTreasury
                 )
             }
         }
@@ -350,6 +367,70 @@ private fun MarketTickerCard(ticker: MarketAssetTicker) {
                         color = if (isPositive) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TreasuryRatesCard(
+    governanceState: GovernanceUiState,
+    onRefresh: () -> Unit
+) {
+    Card(
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Live U.S. Treasury Interest Rates", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "api.fiscaldata.treasury.gov · Federal Securities",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = onRefresh, modifier = Modifier.minimumInteractiveComponentSize()) {
+                    if (governanceState.isTreasuryLoading) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Filled.Refresh, contentDescription = "Refresh U.S. Treasury rates")
+                    }
+                }
+            }
+
+            if (governanceState.treasuryError != null && governanceState.treasuryRates.isEmpty()) {
+                Text(governanceState.treasuryError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            } else {
+                governanceState.treasuryRates.take(6).forEach { rate ->
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.background,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(rate.securityDesc, style = MaterialTheme.typography.labelMedium)
+                                Text(rate.recordDate, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Text("${rate.avgInterestRatePct}%", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.tertiary)
+                        }
+                    }
                 }
             }
         }

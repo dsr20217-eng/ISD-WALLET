@@ -49,14 +49,28 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.domain.FraudProtectionConfig
+import com.example.domain.IdentityKycProfile
 import com.example.domain.UsdService
 import com.example.domain.WalletConfigProfile
+import com.example.ui.GovernanceUiState
 
 @Composable
 fun ProfilesScreen(
     profiles: List<WalletConfigProfile>,
     activeProfileId: String,
     services: List<UsdService>,
+    governanceState: GovernanceUiState,
+    onUpdateKyc: ((IdentityKycProfile) -> IdentityKycProfile) -> Unit,
+    onSubmitKyc: () -> Unit,
+    onUpdateFraud: ((FraudProtectionConfig) -> FraudProtectionConfig) -> Unit,
+    onSaveFraud: () -> Unit,
+    onGenerateTotpSecret: () -> Unit,
+    onUpdateTotpInput: (String) -> Unit,
+    onVerifyTotp: () -> Unit,
+    onToggleBiometric: (Boolean) -> Unit,
+    onSelectLoginMethod: (String) -> Unit,
+    onBiometricVerified: () -> Unit,
     onSetActiveProfile: (WalletConfigProfile) -> Unit,
     onCloneProfile: (WalletConfigProfile) -> Unit,
     onDeleteClone: (String) -> Unit,
@@ -74,7 +88,7 @@ fun ProfilesScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
-            listOf("Config Profiles", "VaultNet QSL-1.0").forEachIndexed { idx, label ->
+            listOf("Security, KYC & 2FA", "Config Profiles").forEachIndexed { idx, label ->
                 SegmentedButton(
                     selected = selectedSection == idx,
                     onClick = { selectedSection = idx },
@@ -86,8 +100,19 @@ fun ProfilesScreen(
             }
         }
 
-        if (selectedSection == 1) {
+        if (selectedSection == 0) {
             SecurityScreen(
+                governanceState = governanceState,
+                onUpdateKyc = onUpdateKyc,
+                onSubmitKyc = onSubmitKyc,
+                onUpdateFraud = onUpdateFraud,
+                onSaveFraud = onSaveFraud,
+                onGenerateTotpSecret = onGenerateTotpSecret,
+                onUpdateTotpInput = onUpdateTotpInput,
+                onVerifyTotp = onVerifyTotp,
+                onToggleBiometric = onToggleBiometric,
+                onSelectLoginMethod = onSelectLoginMethod,
+                onBiometricVerified = onBiometricVerified,
                 onVerifyHubConnectors = onVerifyHubConnectors,
                 onShowMessage = onShowMessage,
                 modifier = Modifier.weight(1f)

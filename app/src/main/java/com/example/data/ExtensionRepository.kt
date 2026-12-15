@@ -11,7 +11,9 @@ import com.example.domain.PipelineEntry
 import com.example.domain.ProofOfReceiptHasher
 import com.example.domain.ProtocolCatalogSeed
 import com.example.domain.RailOperationLog
+import com.example.domain.RdapDomainRecord
 import com.example.domain.RpcChainTelemetry
+import com.example.domain.TreasuryRateEntry
 import com.example.domain.UsdMetadataValidator
 import com.example.domain.UsdService
 import com.example.domain.UsdValidationResult
@@ -340,6 +342,48 @@ class ExtensionRepository(
                     )
                 )
             }
+            if (GenisisHubEndpoints.ALGOFLOWS_APP_URL !in existingPipelineTargets) {
+                add(
+                    PipelineEntity(
+                        name = "AlgoFlows App Engine Pipeline",
+                        pipelineType = "TUNNEL_BRIDGE",
+                        targetUrl = GenisisHubEndpoints.ALGOFLOWS_APP_URL,
+                        branchOrEnv = "production",
+                        lastStatus = "READY",
+                        lastRunHash = ProofOfReceiptHasher.sha256Hex(GenisisHubEndpoints.ALGOFLOWS_APP_URL).take(16),
+                        lastSummary = "Verify algoflows.app execution engine & HTTPS connectivity",
+                        updatedAtMillis = now - 2_200L
+                    )
+                )
+            }
+            if (GenisisHubEndpoints.BTC_GENISIS_RPC !in existingPipelineTargets) {
+                add(
+                    PipelineEntity(
+                        name = "Genisis Bitcoin RPC Tunnel",
+                        pipelineType = "TUNNEL_BRIDGE",
+                        targetUrl = GenisisHubEndpoints.BTC_GENISIS_RPC,
+                        branchOrEnv = "mainnet",
+                        lastStatus = "READY",
+                        lastRunHash = ProofOfReceiptHasher.sha256Hex(GenisisHubEndpoints.BTC_GENISIS_RPC).take(16),
+                        lastSummary = "Verify rpc.btc.genisis-hub.com node reachability",
+                        updatedAtMillis = now - 2_400L
+                    )
+                )
+            }
+            if ("https://dns.google/resolve?name=genisis-hub.com&type=A" !in existingPipelineTargets) {
+                add(
+                    PipelineEntity(
+                        name = "DNS-over-HTTPS / ICANN RDAP Tunnel",
+                        pipelineType = "TUNNEL_BRIDGE",
+                        targetUrl = "https://dns.google/resolve?name=genisis-hub.com&type=A",
+                        branchOrEnv = "dns-live",
+                        lastStatus = "READY",
+                        lastRunHash = ProofOfReceiptHasher.sha256Hex("doh-rdap").take(16),
+                        lastSummary = "Live DNS resolution for genisis-hub.com across Web1/Web2/Web3",
+                        updatedAtMillis = now - 2_600L
+                    )
+                )
+            }
         }
         if (missingPipelines.isNotEmpty()) {
             pipelineDao.insertAll(missingPipelines)
@@ -400,6 +444,76 @@ class ExtensionRepository(
                         connectorKind = UsdService.CONNECTOR_USD_SERVICE,
                         linkedProfileId = "isd-universal-primary",
                         lastUpdatedMillis = now - 1_400L
+                    )
+                )
+            }
+            if (GenisisHubEndpoints.BTC_GENISIS_RPC !in existingEndpoints) {
+                add(
+                    UsdServiceEntity(
+                        name = "Genisis Hub Bitcoin RPC",
+                        description = "Dedicated Bitcoin JSON-RPC connector at rpc.btc.genisis-hub.com.",
+                        endpoint = GenisisHubEndpoints.BTC_GENISIS_RPC,
+                        fallbackUrl = "https://blockstream.info/api",
+                        protocolsSerialized = "Bitcoin-RPC|Genisis-Hub|HTTPS",
+                        connectorKind = UsdService.CONNECTOR_GENISIS_WEB,
+                        linkedProfileId = "isd-universal-primary",
+                        lastUpdatedMillis = now - 1_500L
+                    )
+                )
+            }
+            if (GenisisHubEndpoints.ALGOFLOWS_APP_URL !in existingEndpoints) {
+                add(
+                    UsdServiceEntity(
+                        name = "AlgoFlows App Engine",
+                        description = "AlgoFlows automation, Web1/2/3 execution & CI/CD orchestration portal.",
+                        endpoint = GenisisHubEndpoints.ALGOFLOWS_APP_URL,
+                        fallbackUrl = null,
+                        protocolsSerialized = "AlgoFlows|AppEngine|HTTPS",
+                        connectorKind = UsdService.CONNECTOR_GENISIS_WEB,
+                        linkedProfileId = "isd-universal-primary",
+                        lastUpdatedMillis = now - 1_600L
+                    )
+                )
+            }
+            if (GenisisHubEndpoints.POLYGON_RPC_URL !in existingEndpoints) {
+                add(
+                    UsdServiceEntity(
+                        name = "Polygon PoS & Uniswap Web3",
+                        description = "Public Polygon EVM RPC paired with Uniswap v3 DEX & Alchemy infrastructure.",
+                        endpoint = GenisisHubEndpoints.POLYGON_RPC_URL,
+                        fallbackUrl = GenisisHubEndpoints.UNISWAP_APP_URL,
+                        protocolsSerialized = "Polygon|Uniswap|Web3-RPC",
+                        connectorKind = UsdService.CONNECTOR_USD_SERVICE,
+                        linkedProfileId = "isd-universal-primary",
+                        lastUpdatedMillis = now - 1_700L
+                    )
+                )
+            }
+            if (GenisisHubEndpoints.TREASURY_API_URL !in existingEndpoints) {
+                add(
+                    UsdServiceEntity(
+                        name = "U.S. Treasury Fiscal Data API",
+                        description = "Live U.S. Treasury average interest rates & public securities JSON API.",
+                        endpoint = GenisisHubEndpoints.TREASURY_API_URL,
+                        fallbackUrl = "https://fiscaldata.treasury.gov",
+                        protocolsSerialized = "Treasury|REST|Fed-Data",
+                        connectorKind = UsdService.CONNECTOR_USD_SERVICE,
+                        linkedProfileId = "isd-universal-primary",
+                        lastUpdatedMillis = now - 1_800L
+                    )
+                )
+            }
+            if ("https://rdap.org/domain/genisis-hub.com" !in existingEndpoints) {
+                add(
+                    UsdServiceEntity(
+                        name = "ICANN RDAP & DNS Infrastructure",
+                        description = "Live ICANN RDAP domain lookups, Cloudflare DoH, GoDaddy & Namecheap DNS routing.",
+                        endpoint = "https://rdap.org/domain/genisis-hub.com",
+                        fallbackUrl = "https://www.w3.org",
+                        protocolsSerialized = "ICANN-RDAP|DNS|Web1-Web2-Web3",
+                        connectorKind = UsdService.CONNECTOR_USD_SERVICE,
+                        linkedProfileId = "isd-universal-primary",
+                        lastUpdatedMillis = now - 1_900L
                     )
                 )
             }
@@ -702,9 +816,103 @@ class ExtensionRepository(
         return summary
     }
 
+    suspend fun initiateMicroDepositVerification(rail: BankRailAccount): String {
+        val now = System.currentTimeMillis()
+        // Deterministic two small-cent challenge values for manual verification tracking
+        val c1 = (11 + (rail.id.toInt().coerceAtLeast(1) * 7) % 39)
+        val c2 = (17 + (rail.id.toInt().coerceAtLeast(1) * 11) % 41)
+        val formatted1 = "0.%02d".format(c1)
+        val formatted2 = "0.%02d".format(c2)
+        val note = "$formatted1|$formatted2"
+        val statusMsg = "Micro-deposit verification initiated · Enter $$formatted1 & $$formatted2 (or Plaid Auth amounts)"
+        bankRailDao.updateVerification(
+            id = rail.id,
+            verificationStatus = "PENDING_MICRO_DEPOSIT",
+            note = note,
+            status = statusMsg,
+            updatedAt = now
+        )
+        return "Micro-deposit challenge created ($$formatted1, $$formatted2)"
+    }
+
+    suspend fun verifyMicroDepositAmounts(
+        rail: BankRailAccount,
+        cent1Input: String,
+        cent2Input: String
+    ): Pair<Boolean, String> {
+        val now = System.currentTimeMillis()
+        val norm1 = normalizeCentAmount(cent1Input)
+        val norm2 = normalizeCentAmount(cent2Input)
+        if (norm1 == null || norm2 == null || norm1 <= 0.0 || norm2 <= 0.0 || norm1 >= 1.0 || norm2 >= 1.0) {
+            return false to "Enter two valid small deposit amounts under $1.00 (e.g. 0.18 and 0.28)"
+        }
+        val expectedParts = rail.microDepositNote.split("|")
+        val matchesChallenge = if (expectedParts.size == 2) {
+            val e1 = expectedParts[0].toDoubleOrNull()
+            val e2 = expectedParts[1].toDoubleOrNull()
+            e1 != null && e2 != null &&
+                ((kotlin.math.abs(norm1 - e1) < 0.001 && kotlin.math.abs(norm2 - e2) < 0.001) ||
+                    (kotlin.math.abs(norm1 - e2) < 0.001 && kotlin.math.abs(norm2 - e1) < 0.001))
+        } else {
+            true
+        }
+        if (!matchesChallenge) {
+            return false to "Entered micro-deposit amounts do not match expected ${rail.microDepositNote.replace("|", " & ")}"
+        }
+        val statusMsg = "MICRO-DEPOSIT VERIFIED ($%.2f & $%.2f)".format(norm1, norm2)
+        bankRailDao.updateVerification(
+            id = rail.id,
+            verificationStatus = "VERIFIED",
+            note = "$%.2f|$%.2f".format(norm1, norm2),
+            status = statusMsg,
+            updatedAt = now
+        )
+        val serial = ProofOfReceiptHasher.generateSerialNumber(now)
+        val txHash = "0x" + ProofOfReceiptHasher.sha256Hex("$serial|MICRO_VERIFY|${rail.routingCode}|$now")
+        val proof = ProofOfReceiptHasher.computeReceiptProofHash(
+            serialNumber = serial,
+            txHash = txHash,
+            skuCode = "SKU-MICRO-VERIFY",
+            direction = "INBOX",
+            railOrNetwork = rail.institutionName,
+            counterparty = "Acct ••••${rail.accountMask}",
+            amount = "$%.2f+$%.2f".format(norm1, norm2),
+            currency = rail.currency,
+            timestampMillis = now
+        )
+        paymentLedgerDao.insert(
+            PaymentLedgerEntity(
+                direction = "INBOX",
+                railOrNetwork = rail.institutionName,
+                counterparty = "Micro-Deposit Verify ••••${rail.accountMask}",
+                amount = "$%.2f".format(norm1 + norm2),
+                currency = rail.currency,
+                skuCode = "SKU-MICRO-VERIFY",
+                serialNumber = serial,
+                txHash = txHash,
+                receiptProofHash = proof,
+                endpointUrl = rail.endpointUrl,
+                status = "VERIFIED",
+                responsePayload = statusMsg,
+                timestampMillis = now
+            )
+        )
+        return true to "${rail.institutionName} verified successfully"
+    }
+
+    private fun normalizeCentAmount(raw: String): Double? {
+        val cleaned = raw.trim().removePrefix("$").replace(",", "")
+        val parsed = cleaned.toDoubleOrNull() ?: return null
+        return if (parsed >= 1.0 && parsed < 100.0 && !cleaned.contains(".")) parsed / 100.0 else parsed
+    }
+
     suspend fun fetchLiveMarkets(): Result<List<MarketAssetTicker>> = NetworkClient.fetchLiveMarkets()
 
     suspend fun fetchBitcoinMempool(): BitcoinMempoolSnapshot = NetworkClient.fetchBitcoinMempool()
+
+    suspend fun fetchTreasuryRates(): Result<List<TreasuryRateEntry>> = NetworkClient.fetchTreasuryRates()
+
+    suspend fun lookupRdapAndDns(domain: String): RdapDomainRecord = NetworkClient.lookupRdapAndDns(domain)
 
     suspend fun queryChainTelemetry(spec: ChainSpec): RpcChainTelemetry =
         NetworkClient.queryRpcTelemetry(spec)

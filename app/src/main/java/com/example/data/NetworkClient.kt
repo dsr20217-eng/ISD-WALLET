@@ -10,7 +10,9 @@ import com.example.domain.MempoolRecentTx
 import com.example.domain.PaymentLedgerEntry
 import com.example.domain.PipelineEntry
 import com.example.domain.ProofOfReceiptHasher
+import com.example.domain.RdapDomainRecord
 import com.example.domain.RpcChainTelemetry
+import com.example.domain.TreasuryRateEntry
 import com.example.domain.UsdMetadataValidator
 import com.example.domain.WalletAccount
 import kotlinx.coroutines.Dispatchers
@@ -497,5 +499,141 @@ object NetworkClient {
             }
             return obj.get("result")
         }
+    }
+
+    suspend fun fetchTreasuryRates(): Result<List<TreasuryRateEntry>> = withContext(Dispatchers.IO) {
+        try {
+            val url = "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od/avg_interest_rates?sort=-record_date&page[size]=14"
+            val req = Request.Builder()
+                .url(url)
+                .header("Accept", "application/json")
+                .get()
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val body = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    return@withContext Result.failure(IllegalStateException("Treasury API HTTP ${resp.code}"))
+                }
+                val data = JSONObject(body).optJSONArray("data") ?: JSONArray()
+                val items = buildList {
+                    for (i in 0 until data.length()) {
+                        val row = data.getJSONObject(i)
+                        add(
+                            TreasuryRateEntry(
+                                recordDate = row.optString("record_date"),
+                                securityDesc = row.optString("security_desc"),
+                                securityTypeDesc = row.optString("security_type_desc"),
+                                avgInterestRatePct = row.optString("avg_interest_rate_amt")
+                            )
+                        )
+                    }
+                }
+                Result.success(items)
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun lookupRdapAndDns(rawDomain: String): RdapDomainRecord = withContext(Dispatchers.IO) {
+        val domain = rawDomain.trim()
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .substringBefore("/")
+            .substringBefore("?")
+            .lowercase()
+
+        if (domain.isBlank() || !domain.contains(".")) {
+            return@withContext RdapDomainRecord(domain = rawDomain, error = "Enter a valid domain name (e.g. genisis-hub.com)")
+        }
+
+        val rdapUrl = "https://rdap.org/domain/$domain"
+        var handle = ""
+        var registrar = ""
+        var statuses = emptyList<String>()
+        var nameservers = emptyList<String>()
+        var rdapError: String? = null
+
+        try {
+            val rdapReq = Request.Builder()
+                .url(rdapUrl)
+                .header("Accept", "application/rdap+json, application/json")
+                .get()
+                .build()
+            client.newCall(rdapReq).execute().use { resp ->
+                val body = resp.body?.string().orEmpty()
+                if (resp.isSuccessful && body.trimStart().startsWith("{")) {
+                    val json = JSONObject(body)
+                    handle = json.optString("handle")
+                    val statusArr = json.optJSONArray("status")
+                    if (statusArr != null) {
+                        statuses = (0 until statusArr.length()).map { statusArr.optString(it) }.filter { it.isNotBlank() }
+                    }
+                    val nsArr = json.optJSONArray("nameservers")
+                    if (nsArr != null) {
+                        nameservers = (0 until nsArr.length()).mapNotNull {
+                            nsArr.optJSONObject(it)?.optString("ldhName")?.takeIf { s -> s.isNotBlank() }
+                        }
+                    }
+                    val entities = json.optJSONArray("entities")
+                    if (entities != null) {
+                        for (i in 0 until entities.length()) {
+                            val ent = entities.getJSONObject(i)
+                            val roles = ent.optJSONArray("roles")?.toString().orEmpty()
+                            if (roles.contains("registrar")) {
+                                val vcard = ent.optJSONArray("vcardArray")?.optJSONArray(1)
+                                if (vcard != null) {
+                                    for (j in 0 until vcard.length()) {
+                                        val entry = vcard.optJSONArray(j)
+                                        if (entry?.optString(0) == "fn") {
+                                            registrar = entry.optString(3)
+                                            break
+                                        }
+                                    }
+                                }
+                                if (registrar.isBlank()) registrar = ent.optString("handle")
+                            }
+                        }
+                    }
+                } else {
+                    rdapError = "RDAP HTTP ${resp.code}"
+                }
+            }
+        } catch (e: Exception) {
+            rdapError = e.localizedMessage ?: "RDAP lookup failed"
+        }
+
+        val aRecords = queryDnsAnswers(domain, "A")
+        val txtRecords = queryDnsAnswers(domain, "TXT")
+
+        RdapDomainRecord(
+            domain = domain,
+            handle = handle,
+            registrarName = registrar,
+            statuses = statuses,
+            nameservers = nameservers,
+            dnsARecords = aRecords,
+            dnsTxtRecords = txtRecords,
+            rdapUrl = rdapUrl,
+            fetchedAtMillis = System.currentTimeMillis(),
+            error = if (aRecords.isEmpty() && nameservers.isEmpty()) rdapError else null
+        )
+    }
+
+    private fun queryDnsAnswers(domain: String, rrType: String): List<String> {
+        return runCatching {
+            val req = Request.Builder()
+                .url("https://dns.google/resolve?name=$domain&type=$rrType")
+                .header("Accept", "application/dns-json")
+                .get()
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use emptyList()
+                val ans = JSONObject(resp.body?.string().orEmpty()).optJSONArray("Answer") ?: return@use emptyList()
+                (0 until ans.length()).mapNotNull { idx ->
+                    ans.optJSONObject(idx)?.optString("data")?.takeIf { it.isNotBlank() }
+                }
+            }
+        }.getOrDefault(emptyList())
     }
 }

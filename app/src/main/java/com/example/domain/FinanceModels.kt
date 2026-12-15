@@ -27,6 +27,8 @@ data class BankRailAccount(
     val currency: String = "USD",
     val lastStatus: String = "Ready",
     val isPrimaryRail: Boolean = false,
+    val verificationStatus: String = "UNVERIFIED",
+    val microDepositNote: String = "",
     val updatedAtMillis: Long = System.currentTimeMillis()
 )
 
@@ -297,8 +299,78 @@ object FinancialDirectoryCatalog {
             defaultEndpoint = "https://api.gemini.com/v1/symbols",
             portalUrl = "https://www.gemini.com",
             description = "Regulated digital asset exchange & symbol feed."
+        ),
+        InstitutionTemplate(
+            name = "Federal Reserve FedNow / Fedwire",
+            railType = "Federal Reserve Rail",
+            defaultEndpoint = "https://www.frbservices.org",
+            portalUrl = "https://www.frbservices.org",
+            description = "U.S. Federal Reserve instant settlement & Fedwire directory reference."
+        ),
+        InstitutionTemplate(
+            name = "U.S. TreasuryDirect & Fiscal Data",
+            railType = "Treasury Market",
+            defaultEndpoint = "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od/avg_interest_rates?sort=-record_date&page[size]=10",
+            portalUrl = "https://www.treasurydirect.gov",
+            description = "Live U.S. Treasury average interest rates & securities portal."
+        ),
+        InstitutionTemplate(
+            name = "Navy Federal Credit Union",
+            railType = "Credit Union ACH",
+            defaultEndpoint = "https://www.navyfederal.org",
+            portalUrl = "https://www.navyfederal.org",
+            description = "Federal credit union checking, ACH & wire routing rail."
+        ),
+        InstitutionTemplate(
+            name = "PenFed Credit Union",
+            railType = "Credit Union ACH",
+            defaultEndpoint = "https://www.penfed.org",
+            portalUrl = "https://www.penfed.org",
+            description = "Member credit union deposit, loan & ACH transfer rail."
+        ),
+        InstitutionTemplate(
+            name = "Alliant Credit Union",
+            railType = "Credit Union ACH",
+            defaultEndpoint = "https://www.alliantcreditunion.org",
+            portalUrl = "https://www.alliantcreditunion.org",
+            description = "Digital federal credit union high-yield ACH & wire rail."
+        ),
+        InstitutionTemplate(
+            name = "Charles Schwab Brokerage",
+            railType = "Stocks & Equities",
+            defaultEndpoint = "https://www.schwab.com",
+            portalUrl = "https://www.schwab.com",
+            description = "Equities, ETFs, options, treasuries & bank brokerage portal."
+        ),
+        InstitutionTemplate(
+            name = "Fidelity Investments",
+            railType = "Stocks & Equities",
+            defaultEndpoint = "https://www.fidelity.com",
+            portalUrl = "https://www.fidelity.com",
+            description = "Stocks, treasuries, institutional custody & crypto brokerage."
+        ),
+        InstitutionTemplate(
+            name = "Interactive Brokers (IBKR)",
+            railType = "Stocks & Futures",
+            defaultEndpoint = "https://www.interactivebrokers.com",
+            portalUrl = "https://www.interactivebrokers.com",
+            description = "Global equities, futures, FX & commodities execution portal."
+        ),
+        InstitutionTemplate(
+            name = "CME Group Futures & Commodities",
+            railType = "Commodities & Futures",
+            defaultEndpoint = "https://www.cmegroup.com",
+            portalUrl = "https://www.cmegroup.com",
+            description = "CME, CBOT, NYMEX, COMEX futures & commodities market rail."
+        ),
+        InstitutionTemplate(
+            name = "Uniswap v3 DEX Router",
+            railType = "DeFi / DEX",
+            defaultEndpoint = "https://app.uniswap.org",
+            portalUrl = "https://app.uniswap.org",
+            description = "Decentralized AMM liquidity & EVM token swap portal."
         )
-    )
+    ).sortedBy { it.name }
 
     val thirdPartyBridges: List<ThirdPartyAppBridge> = listOf(
         ThirdPartyAppBridge(
@@ -344,6 +416,20 @@ object FinancialDirectoryCatalog {
             summary = "Launch genisis-hub-app companion or genisis-hub.com fallback."
         ),
         ThirdPartyAppBridge(
+            name = "Genisis BTC RPC",
+            category = "Bitcoin Node RPC",
+            deepLinkUri = "https://rpc.btc.genisis-hub.com",
+            fallbackWebUrl = "https://rpc.btc.genisis-hub.com",
+            summary = "Direct Bitcoin Genisis Hub RPC node connector."
+        ),
+        ThirdPartyAppBridge(
+            name = "AlgoFlows App Engine",
+            category = "App Engine",
+            deepLinkUri = "https://algoflows.app",
+            fallbackWebUrl = "https://algoflows.app",
+            summary = "AlgoFlows automation & trading engine web connector."
+        ),
+        ThirdPartyAppBridge(
             name = "Morphius USD",
             category = "Hub App Bridge",
             deepLinkUri = "https://morphiususd.base44.app",
@@ -384,6 +470,34 @@ object FinancialDirectoryCatalog {
             deepLinkUri = "venmo://",
             fallbackWebUrl = "https://venmo.com",
             summary = "Open Venmo payment rail app or web portal."
+        ),
+        ThirdPartyAppBridge(
+            name = "Uniswap DEX",
+            category = "DeFi / Web3",
+            deepLinkUri = "https://app.uniswap.org",
+            fallbackWebUrl = "https://app.uniswap.org",
+            summary = "Decentralized token swaps across Ethereum & Polygon."
+        ),
+        ThirdPartyAppBridge(
+            name = "Alchemy Web3",
+            category = "RPC Infrastructure",
+            deepLinkUri = "https://www.alchemy.com",
+            fallbackWebUrl = "https://www.alchemy.com",
+            summary = "Multi-chain EVM/Rollup RPC & developer dashboard."
+        ),
+        ThirdPartyAppBridge(
+            name = "Cloudflare DNS & Zero Trust",
+            category = "DNS & Edge",
+            deepLinkUri = "https://dash.cloudflare.com",
+            fallbackWebUrl = "https://dash.cloudflare.com",
+            summary = "Manage DNS records, DoH resolvers & edge tunnels."
+        ),
+        ThirdPartyAppBridge(
+            name = "Namecheap / GoDaddy",
+            category = "Domain Registrar",
+            deepLinkUri = "https://www.namecheap.com",
+            fallbackWebUrl = "https://www.godaddy.com",
+            summary = "Domain registration, WHOIS & nameserver portals."
         )
     )
 }

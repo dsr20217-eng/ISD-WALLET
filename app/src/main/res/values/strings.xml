@@ -2,8 +2,9 @@
     <string name="app_name">ISD Extension</string>
 
     <!-- Navigation -->
-    <string name="nav_services">Services</string>
-    <string name="nav_wallets">Wallets</string>
+    <string name="nav_services">Hub</string>
+    <string name="nav_wallets">Accounts</string>
+    <string name="nav_accounting">Diamond</string>
     <string name="nav_markets">Markets</string>
     <string name="nav_media">Media</string>
     <string name="nav_catalog">Catalog</string>

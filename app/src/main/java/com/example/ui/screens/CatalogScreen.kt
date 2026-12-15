@@ -67,12 +67,16 @@ import com.example.domain.ChainSpec
 import com.example.domain.ProtocolCatalogSeed
 import com.example.ui.ChainEditorState
 import com.example.ui.ExtensionUiState
+import com.example.ui.GovernanceUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CatalogScreen(
     uiState: ExtensionUiState,
+    governanceState: GovernanceUiState,
     onSearchQueryChange: (String) -> Unit,
+    onDnsDomainChange: (String) -> Unit,
+    onLookupDomain: (String?) -> Unit,
     onOpenChainEditor: (ChainSpec?) -> Unit,
     onDismissChainEditor: () -> Unit,
     onUpdateChainEditor: ((ChainEditorState) -> ChainEditorState) -> Unit,
@@ -89,6 +93,19 @@ fun CatalogScreen(
     val filteredStandards = ProtocolCatalogSeed.tokenStandards.filter {
         query.isEmpty() || it.code.lowercase().contains(query) ||
             it.ecosystem.lowercase().contains(query) || it.category.lowercase().contains(query)
+    }
+    val filteredBipSlips = ProtocolCatalogSeed.bipSlipSpecs.filter {
+        query.isEmpty() || it.code.lowercase().contains(query) ||
+            it.title.lowercase().contains(query) || it.layer.lowercase().contains(query)
+    }
+    val filteredFaucets = ProtocolCatalogSeed.faucetsAndCarepackages.filter {
+        query.isEmpty() || it.name.lowercase().contains(query) ||
+            it.network.lowercase().contains(query) || it.category.lowercase().contains(query)
+    }
+    val filteredAzDirectory = ProtocolCatalogSeed.azMasterDirectory.filter {
+        query.isEmpty() || it.name.lowercase().contains(query) ||
+            it.category.lowercase().contains(query) || it.identifier.lowercase().contains(query) ||
+            it.notes.lowercase().contains(query)
     }
     val filteredPapers = ProtocolCatalogSeed.whitepapers.filter {
         query.isEmpty() || it.title.lowercase().contains(query) ||
@@ -283,6 +300,54 @@ fun CatalogScreen(
 
                     item {
                         Text(
+                            text = "BIP-44 / BIP-66 / SLIP-44 Specifications",
+                            style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                    }
+                    items(filteredBipSlips, key = { it.code }) { spec ->
+                        Card(
+                            shape = MaterialTheme.shapes.medium,
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("${spec.code} · ${spec.title}", style = MaterialTheme.typography.titleSmall)
+                                Text("${spec.layer} · ${spec.derivationOrRule}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                TextButton(onClick = { openUrlSafe(context, spec.url, onShowMessage) }) {
+                                    Text("Open BIP / SLIP Spec")
+                                }
+                            }
+                        }
+                    }
+
+                    item {
+                        Text(
+                            text = "Faucets & Ecosystem Carepackages",
+                            style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                    }
+                    items(filteredFaucets, key = { it.name }) { faucet ->
+                        Card(
+                            shape = MaterialTheme.shapes.medium,
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("${faucet.name} (${faucet.network})", style = MaterialTheme.typography.titleSmall)
+                                Text(faucet.claimNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                FilledTonalButton(onClick = { openUrlSafe(context, faucet.url, onShowMessage) }) {
+                                    Text("Open ${faucet.category}")
+                                }
+                            }
+                        }
+                    }
+
+                    item {
+                        Text(
                             text = "Protocol Whitepapers",
                             style = MaterialTheme.typography.titleLarge,
                             modifier = Modifier.padding(top = 6.dp)
@@ -328,6 +393,49 @@ fun CatalogScreen(
                 }
 
                 2 -> {
+                    item {
+                        LiveDnsRdapCard(
+                            governanceState = governanceState,
+                            onDomainChange = onDnsDomainChange,
+                            onLookup = onLookupDomain,
+                            onShowMessage = onShowMessage
+                        )
+                    }
+
+                    item {
+                        Text(
+                            text = "A–Z Master Banking, Stocks, Web1/2/3 & DNS Directory (${filteredAzDirectory.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+                    items(filteredAzDirectory, key = { "az-${it.name}" }) { entry ->
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(entry.name, style = MaterialTheme.typography.titleSmall)
+                                    Text("${entry.category} · ${entry.identifier}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    Text(entry.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                FilledTonalButton(
+                                    onClick = { openUrlSafe(context, entry.url, onShowMessage) },
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Text("Open")
+                                }
+                            }
+                        }
+                    }
+
                     item {
                         Surface(
                             shape = MaterialTheme.shapes.medium,

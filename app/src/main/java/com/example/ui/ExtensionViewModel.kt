@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AppDatabase
+import com.example.data.DraftMemoryStore
 import com.example.data.ExtensionRepository
 import com.example.data.LocalWalletKeyManager
 import com.example.domain.BankRailAccount
@@ -12,6 +13,7 @@ import com.example.domain.BitcoinMempoolSnapshot
 import com.example.domain.ChainSpec
 import com.example.domain.EndpointProbeState
 import com.example.domain.FinancialDirectoryCatalog
+import com.example.domain.FraudProtectionConfig
 import com.example.domain.InstitutionTemplate
 import com.example.domain.MarketAssetTicker
 import com.example.domain.PaymentLedgerEntry
@@ -19,6 +21,9 @@ import com.example.domain.PipelineEntry
 import com.example.domain.ProofOfReceiptHasher
 import com.example.domain.RailOperationLog
 import com.example.domain.RpcChainTelemetry
+import com.example.domain.SecurityVerificationEngine
+import com.example.domain.TransferPolicyDecision
+import com.example.domain.TwoFactorConfig
 import com.example.domain.UsdMetadataValidator
 import com.example.domain.UsdService
 import com.example.domain.UsdValidationResult
@@ -31,6 +36,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -88,6 +94,13 @@ data class RailActionDialogState(
     val amountUsd: String = "100.00"
 )
 
+data class MicroDepositDialogState(
+    val rail: BankRailAccount? = null,
+    val cent1: String = "",
+    val cent2: String = "",
+    val errorText: String? = null
+)
+
 data class PipelineFormState(
     val isOpen: Boolean = false,
     val name: String = "",
@@ -131,6 +144,7 @@ data class ExtensionUiState(
     val runningRailIds: Set<Long> = emptySet(),
     val bankRailForm: BankRailFormState = BankRailFormState(),
     val railActionDialog: RailActionDialogState = RailActionDialogState(),
+    val microDepositDialog: MicroDepositDialogState = MicroDepositDialogState(),
     val marketTickers: List<MarketAssetTicker> = emptyList(),
     val isMarketsLoading: Boolean = false,
     val marketsError: String? = null,
@@ -200,6 +214,7 @@ private data class LocalUiState(
     val runningRailIds: Set<Long> = emptySet(),
     val bankRailForm: BankRailFormState = BankRailFormState(),
     val railActionDialog: RailActionDialogState = RailActionDialogState(),
+    val microDepositDialog: MicroDepositDialogState = MicroDepositDialogState(),
     val marketTickers: List<MarketAssetTicker> = emptyList(),
     val isMarketsLoading: Boolean = false,
     val marketsError: String? = null,
@@ -222,6 +237,7 @@ private data class LocalUiState(
 
 class ExtensionViewModel(application: Application) : AndroidViewModel(application) {
     private val repository: ExtensionRepository
+    private val draftStore = DraftMemoryStore(application)
     private val localState = MutableStateFlow(LocalUiState())
 
     val uiState: StateFlow<ExtensionUiState>
@@ -240,6 +256,7 @@ class ExtensionViewModel(application: Application) : AndroidViewModel(applicatio
         )
 
         viewModelScope.launch {
+            restoreSavedDrafts()
             val primaryAddress = LocalWalletKeyManager.getOrCreatePrimaryAddress(application)
             repository.ensureSeeded(primaryAddress)
             startLiveFeedLoop()
@@ -321,6 +338,7 @@ class ExtensionViewModel(application: Application) : AndroidViewModel(applicatio
                 runningRailIds = local.runningRailIds,
                 bankRailForm = local.bankRailForm,
                 railActionDialog = local.railActionDialog,
+                microDepositDialog = local.microDepositDialog,
                 marketTickers = local.marketTickers,
                 isMarketsLoading = local.isMarketsLoading,
                 marketsError = local.marketsError,
@@ -349,16 +367,65 @@ class ExtensionViewModel(application: Application) : AndroidViewModel(applicatio
         )
     }
 
+    private suspend fun restoreSavedDrafts() {
+        val snap = draftStore.snapshotFlow.first()
+        localState.update { state ->
+            state.copy(
+                searchQuery = snap.servicesQuery,
+                marketsSearchQuery = snap.marketsQuery,
+                catalogSearchQuery = snap.catalogQuery,
+                addForm = state.addForm.copy(
+                    name = snap.serviceName,
+                    description = snap.serviceDesc,
+                    endpoint = snap.serviceEndpoint,
+                    protocols = snap.serviceProtocols
+                ),
+                walletForm = state.walletForm.copy(
+                    label = snap.walletLabel,
+                    address = snap.walletAddress
+                ),
+                bankRailForm = state.bankRailForm.copy(
+                    institutionName = snap.bankInstitution,
+                    railType = snap.bankRailType,
+                    accountLabel = snap.bankLabel,
+                    accountMask = snap.bankMask,
+                    routingCode = snap.bankRouting,
+                    endpointUrl = snap.bankEndpoint,
+                    portalUrl = snap.bankPortal
+                ),
+                ledgerComposer = state.ledgerComposer.copy(
+                    direction = snap.ledgerDirection,
+                    railOrNetwork = snap.ledgerRail,
+                    counterparty = snap.ledgerCounterparty,
+                    amount = snap.ledgerAmount,
+                    currency = snap.ledgerCurrency,
+                    skuCode = snap.ledgerSku,
+                    endpointUrl = snap.ledgerEndpoint
+                )
+            )
+        }
+    }
+
+    private fun persistSearchQueries() {
+        val st = localState.value
+        viewModelScope.launch {
+            draftStore.saveSearchQueries(st.searchQuery, st.marketsSearchQuery, st.catalogSearchQuery)
+        }
+    }
+
     fun updateSearchQuery(query: String) {
         localState.update { it.copy(searchQuery = query) }
+        persistSearchQueries()
     }
 
     fun updateCatalogSearchQuery(query: String) {
         localState.update { it.copy(catalogSearchQuery = query) }
+        persistSearchQueries()
     }
 
     fun updateMarketsSearchQuery(query: String) {
         localState.update { it.copy(marketsSearchQuery = query) }
+        persistSearchQueries()
     }
 
     fun selectProtocol(protocol: String?) {
@@ -457,27 +524,36 @@ class ExtensionViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun openAddServiceForm() {
-        localState.update { it.copy(addForm = AddServiceFormState(isOpen = true)) }
+        localState.update { it.copy(addForm = it.addForm.copy(isOpen = true)) }
     }
 
     fun dismissAddServiceForm() {
-        localState.update { it.copy(addForm = AddServiceFormState(isOpen = false)) }
+        localState.update { it.copy(addForm = it.addForm.copy(isOpen = false)) }
+    }
+
+    private fun persistServiceDraft() {
+        val f = localState.value.addForm
+        viewModelScope.launch { draftStore.saveServiceDraft(f.name, f.description, f.endpoint, f.protocols) }
     }
 
     fun updateFormName(value: String) {
         localState.update { it.copy(addForm = it.addForm.copy(name = value, nameError = null, summaryError = null)) }
+        persistServiceDraft()
     }
 
     fun updateFormDescription(value: String) {
         localState.update { it.copy(addForm = it.addForm.copy(description = value, descriptionError = null, summaryError = null)) }
+        persistServiceDraft()
     }
 
     fun updateFormEndpoint(value: String) {
         localState.update { it.copy(addForm = it.addForm.copy(endpoint = value, endpointError = null, summaryError = null)) }
+        persistServiceDraft()
     }
 
     fun updateFormProtocols(value: String) {
         localState.update { it.copy(addForm = it.addForm.copy(protocols = value)) }
+        persistServiceDraft()
     }
 
     fun submitNewService() {
@@ -629,15 +705,19 @@ class ExtensionViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun openWalletForm() {
-        localState.update { it.copy(walletForm = WalletFormState(isOpen = true)) }
+        localState.update { it.copy(walletForm = it.walletForm.copy(isOpen = true)) }
     }
 
     fun dismissWalletForm() {
-        localState.update { it.copy(walletForm = WalletFormState(isOpen = false)) }
+        localState.update { it.copy(walletForm = it.walletForm.copy(isOpen = false)) }
     }
 
     fun updateWalletForm(transform: (WalletFormState) -> WalletFormState) {
-        localState.update { it.copy(walletForm = transform(it.walletForm).copy(errorText = null)) }
+        localState.update {
+            val next = transform(it.walletForm).copy(errorText = null)
+            viewModelScope.launch { draftStore.saveWalletDraft(next.label, next.address) }
+            it.copy(walletForm = next)
+        }
     }
 
     fun saveWatchedWallet() {
@@ -724,7 +804,7 @@ class ExtensionViewModel(application: Application) : AndroidViewModel(applicatio
         localState.update {
             it.copy(
                 bankRailForm = if (template == null) {
-                    BankRailFormState(isOpen = true)
+                    it.bankRailForm.copy(isOpen = true)
                 } else {
                     BankRailFormState(
                         isOpen = true,
@@ -740,11 +820,25 @@ class ExtensionViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun dismissBankRailForm() {
-        localState.update { it.copy(bankRailForm = BankRailFormState(isOpen = false)) }
+        localState.update { it.copy(bankRailForm = it.bankRailForm.copy(isOpen = false)) }
     }
 
     fun updateBankRailForm(transform: (BankRailFormState) -> BankRailFormState) {
-        localState.update { it.copy(bankRailForm = transform(it.bankRailForm).copy(errorText = null)) }
+        localState.update {
+            val next = transform(it.bankRailForm).copy(errorText = null)
+            viewModelScope.launch {
+                draftStore.saveBankDraft(
+                    next.institutionName,
+                    next.railType,
+                    next.accountLabel,
+                    next.accountMask,
+                    next.routingCode,
+                    next.endpointUrl,
+                    next.portalUrl
+                )
+            }
+            it.copy(bankRailForm = next)
+        }
     }
 
     fun saveBankRail() {
@@ -817,7 +911,42 @@ class ExtensionViewModel(application: Application) : AndroidViewModel(applicatio
         localState.update { it.copy(railActionDialog = it.railActionDialog.copy(amountUsd = amount)) }
     }
 
-    fun executeRailAction(rail: BankRailAccount, operationType: String, amountUsd: String) {
+    fun executeRailAction(
+        rail: BankRailAccount,
+        operationType: String,
+        amountUsd: String,
+        fraudConfig: FraudProtectionConfig = FraudProtectionConfig(),
+        twoFactorConfig: TwoFactorConfig = TwoFactorConfig()
+    ) {
+        when (
+            val policy = SecurityVerificationEngine.evaluateTransferPolicy(
+                amountText = amountUsd,
+                currency = rail.currency,
+                isVerifiedBankRail = rail.verificationStatus == "VERIFIED",
+                fraud = fraudConfig,
+                twoFactor = twoFactorConfig
+            )
+        ) {
+            is TransferPolicyDecision.Blocked -> {
+                localState.update {
+                    it.copy(
+                        railActionDialog = RailActionDialogState(),
+                        snackbarMessage = policy.reason
+                    )
+                }
+                return
+            }
+            is TransferPolicyDecision.Requires2Fa -> {
+                localState.update {
+                    it.copy(
+                        railActionDialog = RailActionDialogState(),
+                        snackbarMessage = "${policy.reason} Unlock 2FA/Biometric in Security & Config."
+                    )
+                }
+                return
+            }
+            TransferPolicyDecision.Allowed -> Unit
+        }
         localState.update {
             it.copy(
                 railActionDialog = RailActionDialogState(),
@@ -831,6 +960,63 @@ class ExtensionViewModel(application: Application) : AndroidViewModel(applicatio
                     runningRailIds = it.runningRailIds - rail.id,
                     snackbarMessage = "${rail.institutionName}: $summary"
                 )
+            }
+        }
+    }
+
+    fun openMicroDepositDialog(rail: BankRailAccount) {
+        localState.update {
+            it.copy(
+                microDepositDialog = MicroDepositDialogState(rail = rail)
+            )
+        }
+    }
+
+    fun dismissMicroDepositDialog() {
+        localState.update { it.copy(microDepositDialog = MicroDepositDialogState()) }
+    }
+
+    fun updateMicroDepositAmounts(cent1: String, cent2: String) {
+        localState.update {
+            it.copy(
+                microDepositDialog = it.microDepositDialog.copy(
+                    cent1 = cent1,
+                    cent2 = cent2,
+                    errorText = null
+                )
+            )
+        }
+    }
+
+    fun initiateMicroDepositChallenge(rail: BankRailAccount) {
+        viewModelScope.launch {
+            val msg = repository.initiateMicroDepositVerification(rail)
+            localState.update { state ->
+                val updatedRail = state.microDepositDialog.rail?.copy(
+                    verificationStatus = "PENDING_MICRO_DEPOSIT"
+                )
+                state.copy(
+                    microDepositDialog = state.microDepositDialog.copy(rail = updatedRail ?: rail),
+                    snackbarMessage = msg
+                )
+            }
+        }
+    }
+
+    fun submitMicroDepositVerification() {
+        val dlg = localState.value.microDepositDialog
+        val rail = dlg.rail ?: return
+        viewModelScope.launch {
+            val (ok, msg) = repository.verifyMicroDepositAmounts(rail, dlg.cent1, dlg.cent2)
+            localState.update {
+                if (ok) {
+                    it.copy(
+                        microDepositDialog = MicroDepositDialogState(),
+                        snackbarMessage = msg
+                    )
+                } else {
+                    it.copy(microDepositDialog = dlg.copy(errorText = msg))
+                }
             }
         }
     }
@@ -1058,28 +1244,43 @@ class ExtensionViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun openLedgerComposer(
-        defaultDirection: String = "OUTBOX",
-        defaultRail: String = "Zelle",
-        defaultEndpoint: String = "https://www.zellepay.com"
+        defaultDirection: String? = null,
+        defaultRail: String? = null,
+        defaultEndpoint: String? = null
     ) {
-        localState.update {
-            it.copy(
-                ledgerComposer = LedgerComposerState(
+        localState.update { state ->
+            val current = state.ledgerComposer
+            state.copy(
+                ledgerComposer = current.copy(
                     isOpen = true,
-                    direction = defaultDirection,
-                    railOrNetwork = defaultRail,
-                    endpointUrl = defaultEndpoint
+                    direction = defaultDirection ?: current.direction,
+                    railOrNetwork = defaultRail ?: current.railOrNetwork,
+                    endpointUrl = defaultEndpoint ?: current.endpointUrl
                 )
             )
         }
     }
 
     fun dismissLedgerComposer() {
-        localState.update { it.copy(ledgerComposer = LedgerComposerState(isOpen = false)) }
+        localState.update { it.copy(ledgerComposer = it.ledgerComposer.copy(isOpen = false)) }
     }
 
     fun updateLedgerComposer(transform: (LedgerComposerState) -> LedgerComposerState) {
-        localState.update { it.copy(ledgerComposer = transform(it.ledgerComposer).copy(errorText = null)) }
+        localState.update {
+            val next = transform(it.ledgerComposer).copy(errorText = null)
+            viewModelScope.launch {
+                draftStore.saveLedgerDraft(
+                    next.direction,
+                    next.railOrNetwork,
+                    next.counterparty,
+                    next.amount,
+                    next.currency,
+                    next.skuCode,
+                    next.endpointUrl
+                )
+            }
+            it.copy(ledgerComposer = next)
+        }
     }
 
     fun saveLedgerDraft() {
@@ -1113,7 +1314,10 @@ class ExtensionViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun sendOrReceiveLiveNow() {
+    fun sendOrReceiveLiveNow(
+        fraudConfig: FraudProtectionConfig = FraudProtectionConfig(),
+        twoFactorConfig: TwoFactorConfig = TwoFactorConfig()
+    ) {
         val form = localState.value.ledgerComposer
         if (form.counterparty.isBlank() || form.amount.isBlank() || !UsdMetadataValidator.isValidUri(form.endpointUrl.trim())) {
             localState.update {
@@ -1124,6 +1328,28 @@ class ExtensionViewModel(application: Application) : AndroidViewModel(applicatio
                 )
             }
             return
+        }
+        val anyVerifiedBank = uiState.value.bankRails.any { it.verificationStatus == "VERIFIED" }
+        when (
+            val policy = SecurityVerificationEngine.evaluateTransferPolicy(
+                amountText = form.amount,
+                currency = form.currency,
+                isVerifiedBankRail = anyVerifiedBank || !form.railOrNetwork.contains("Bank", ignoreCase = true),
+                fraud = fraudConfig,
+                twoFactor = twoFactorConfig
+            )
+        ) {
+            is TransferPolicyDecision.Blocked -> {
+                localState.update { it.copy(ledgerComposer = form.copy(errorText = policy.reason)) }
+                return
+            }
+            is TransferPolicyDecision.Requires2Fa -> {
+                localState.update {
+                    it.copy(ledgerComposer = form.copy(errorText = "${policy.reason} Verify 2FA/Biometric in Security & Config first."))
+                }
+                return
+            }
+            TransferPolicyDecision.Allowed -> Unit
         }
         viewModelScope.launch {
             val created = repository.createLedgerDraft(
@@ -1137,7 +1363,7 @@ class ExtensionViewModel(application: Application) : AndroidViewModel(applicatio
             )
             localState.update {
                 it.copy(
-                    ledgerComposer = LedgerComposerState(isOpen = false),
+                    ledgerComposer = it.ledgerComposer.copy(isOpen = false),
                     dispatchingLedgerIds = it.dispatchingLedgerIds + created.id
                 )
             }

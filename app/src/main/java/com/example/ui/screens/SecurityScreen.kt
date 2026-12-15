@@ -51,11 +51,25 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.DefenseProtocol
+import com.example.domain.FraudProtectionConfig
+import com.example.domain.IdentityKycProfile
 import com.example.domain.VaultNetSecurityCatalog
+import com.example.ui.GovernanceUiState
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SecurityScreen(
+    governanceState: GovernanceUiState,
+    onUpdateKyc: ((IdentityKycProfile) -> IdentityKycProfile) -> Unit,
+    onSubmitKyc: () -> Unit,
+    onUpdateFraud: ((FraudProtectionConfig) -> FraudProtectionConfig) -> Unit,
+    onSaveFraud: () -> Unit,
+    onGenerateTotpSecret: () -> Unit,
+    onUpdateTotpInput: (String) -> Unit,
+    onVerifyTotp: () -> Unit,
+    onToggleBiometric: (Boolean) -> Unit,
+    onSelectLoginMethod: (String) -> Unit,
+    onBiometricVerified: () -> Unit,
     onVerifyHubConnectors: () -> Unit,
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -123,6 +137,23 @@ fun SecurityScreen(
                     )
                 }
             }
+        }
+
+        item {
+            VerificationFormsPanel(
+                governanceState = governanceState,
+                onUpdateKyc = onUpdateKyc,
+                onSubmitKyc = onSubmitKyc,
+                onUpdateFraud = onUpdateFraud,
+                onSaveFraud = onSaveFraud,
+                onGenerateTotpSecret = onGenerateTotpSecret,
+                onUpdateTotpInput = onUpdateTotpInput,
+                onVerifyTotp = onVerifyTotp,
+                onToggleBiometric = onToggleBiometric,
+                onSelectLoginMethod = onSelectLoginMethod,
+                onBiometricVerified = onBiometricVerified,
+                onShowMessage = onShowMessage
+            )
         }
 
         item {

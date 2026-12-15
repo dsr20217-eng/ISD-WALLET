@@ -18,9 +18,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PaymentLedgerEntity::class,
         PipelineEntity::class,
         MediaAssetEntity::class,
-        ContentFeedSourceEntity::class
+        ContentFeedSourceEntity::class,
+        AccountingEntryEntity::class,
+        ComplianceRecordEntity::class
     ],
-    version = 7,
+    version = 9,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -34,6 +36,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun pipelineDao(): PipelineDao
     abstract fun mediaAssetDao(): MediaAssetDao
     abstract fun contentFeedSourceDao(): ContentFeedSourceDao
+    abstract fun accountingEntryDao(): AccountingEntryDao
+    abstract fun complianceRecordDao(): ComplianceRecordDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -196,6 +200,61 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE bank_rails ADD COLUMN verificationStatus TEXT NOT NULL DEFAULT 'UNVERIFIED'")
+                db.execSQL("ALTER TABLE bank_rails ADD COLUMN microDepositNote TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        private val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS accounting_entries (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        category TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        counterparty TEXT NOT NULL,
+                        railOrNetwork TEXT NOT NULL,
+                        referenceNumber TEXT NOT NULL,
+                        grossAmountUsd REAL NOT NULL,
+                        withholdingPct REAL NOT NULL,
+                        withheldAmountUsd REAL NOT NULL,
+                        netAmountUsd REAL NOT NULL,
+                        balanceDeltaUsd REAL NOT NULL,
+                        memo TEXT NOT NULL,
+                        metadataTags TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        sha256ProofHash TEXT NOT NULL,
+                        timestampMillis INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS compliance_records (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        institutionOrNetwork TEXT NOT NULL,
+                        targetKind TEXT NOT NULL,
+                        routingOrChainRef TEXT NOT NULL,
+                        chexSystemsStatus TEXT NOT NULL,
+                        chexScoreOrRef TEXT NOT NULL,
+                        iraPlanType TEXT NOT NULL,
+                        iraAuditStatus TEXT NOT NULL,
+                        iraTaxYear INTEGER NOT NULL,
+                        giinCode TEXT NOT NULL,
+                        withholdingRatePct REAL NOT NULL,
+                        backPayWithholdingPct REAL NOT NULL,
+                        isCustom INTEGER NOT NULL,
+                        notes TEXT NOT NULL,
+                        updatedAtMillis INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -206,7 +265,16 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "isd_extension.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(
+                        MIGRATION_1_2,
+                        MIGRATION_2_3,
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6,
+                        MIGRATION_6_7,
+                        MIGRATION_7_8,
+                        MIGRATION_8_9
+                    )
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { instance = it }

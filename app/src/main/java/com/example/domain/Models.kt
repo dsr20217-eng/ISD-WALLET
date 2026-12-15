@@ -59,6 +59,15 @@ object GenisisHubEndpoints {
     const val APP_WEB_FALLBACK = "https://genisis-hub.com/app"
     const val MORPHIUS_USD_URL = "https://morphiususd.base44.app"
     const val TECHBID_URL = "https://techbid.com"
+    const val BTC_GENISIS_RPC = "https://rpc.btc.genisis-hub.com"
+    const val ALGOFLOWS_APP_URL = "https://algoflows.app"
+    const val WWW2_PORTAL = "https://www2.genisis-hub.com"
+    const val W3_STANDARD_URL = "https://www.w3.org"
+    const val POLYGON_RPC_URL = "https://polygon-rpc.com"
+    const val UNISWAP_APP_URL = "https://app.uniswap.org"
+    const val ALCHEMY_URL = "https://www.alchemy.com"
+    const val AHREFS_DEV_URL = "https://ahrefs.com/api"
+    const val TREASURY_API_URL = "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od/avg_interest_rates?sort=-record_date&page[size]=10"
 }
 
 object VaultNetSecurityCatalog {
