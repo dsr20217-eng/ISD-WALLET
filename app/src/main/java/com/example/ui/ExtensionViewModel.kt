@@ -835,33 +835,53 @@ class ExtensionViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    // --- Live Markets & RPC Telemetry ---
+    // --- Live Markets, Wallets, Services & RPC Telemetry ---
     private fun startLiveFeedLoop() {
         viewModelScope.launch {
+            var cycle = 0
             while (isActive) {
                 if (localState.value.isLiveStreamEnabled) {
-                    runLiveFeedCycle()
+                    runLiveFeedCycle(includeWalletsAndConnectors = (cycle % 3 == 0))
+                    cycle++
                 }
                 delay(15_000L)
             }
         }
     }
 
-    private suspend fun runLiveFeedCycle() {
+    private suspend fun runLiveFeedCycle(includeWalletsAndConnectors: Boolean = false) {
+        val snapshot = uiState.value
         val telemetryChain = localState.value.selectedTelemetryChain
-            ?: uiState.value.chainSpecs.firstOrNull { it.chainId == "1" }
+            ?: snapshot.chainSpecs.firstOrNull { it.chainId == "1" }
 
         val marketsJob = viewModelScope.async { repository.fetchLiveMarkets() }
         val mempoolJob = viewModelScope.async { repository.fetchBitcoinMempool() }
         val telemetryJob = telemetryChain?.let { spec ->
             viewModelScope.async { repository.queryChainTelemetry(spec) }
         }
+        val walletSyncJob = if (includeWalletsAndConnectors && snapshot.walletAccounts.isNotEmpty()) {
+            viewModelScope.async {
+                snapshot.walletAccounts.map { wallet ->
+                    async { repository.syncWalletBalance(wallet) }
+                }.awaitAll()
+            }
+        } else null
+        val connectorProbeJob = if (includeWalletsAndConnectors && snapshot.services.isNotEmpty()) {
+            viewModelScope.async {
+                snapshot.services.map { service ->
+                    async { service.id to repository.probeEndpoint(service.endpoint, service.fallbackUrl) }
+                }.awaitAll().toMap()
+            }
+        } else null
 
         val marketsResult = marketsJob.await()
         val mempoolSnapshot = mempoolJob.await()
         val telemetry = telemetryJob?.await()
+        walletSyncJob?.await()
+        val probeMap = connectorProbeJob?.await()
 
         localState.update { state ->
+            val updatedProbes = if (probeMap != null) state.probeStates + probeMap else state.probeStates
             marketsResult.fold(
                 onSuccess = { items ->
                     state.copy(
@@ -872,6 +892,7 @@ class ExtensionViewModel(application: Application) : AndroidViewModel(applicatio
                         isMempoolLoading = false,
                         rpcTelemetry = telemetry ?: state.rpcTelemetry,
                         isTelemetryLoading = false,
+                        probeStates = updatedProbes,
                         lastLiveTickMillis = System.currentTimeMillis()
                     )
                 },
@@ -883,6 +904,7 @@ class ExtensionViewModel(application: Application) : AndroidViewModel(applicatio
                         isMempoolLoading = false,
                         rpcTelemetry = telemetry ?: state.rpcTelemetry,
                         isTelemetryLoading = false,
+                        probeStates = updatedProbes,
                         lastLiveTickMillis = System.currentTimeMillis()
                     )
                 }

@@ -32,7 +32,6 @@ import androidx.compose.material.icons.outlined.ShowChart
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -370,6 +369,34 @@ fun IsdExtensionApp(
                                 onRefreshMempool = viewModel::refreshBitcoinMempool,
                                 onToggleLiveStream = viewModel::toggleLiveStream,
                                 onQueryChainTelemetry = viewModel::queryChainTelemetry
+                            )
+                        }
+                        composable(ROUTE_MEDIA) {
+                            MediaStudioScreen(
+                                uiState = mediaUiState,
+                                onSelectStream = mediaViewModel::selectStreamForPlayback,
+                                onTelemetryUpdate = mediaViewModel::updatePlayerTelemetry,
+                                onDeleteMediaAsset = mediaViewModel::deleteMediaAsset,
+                                onOpenStreamForm = mediaViewModel::openStreamForm,
+                                onDismissStreamForm = mediaViewModel::dismissStreamForm,
+                                onUpdateStreamForm = mediaViewModel::updateStreamForm,
+                                onSaveCustomStream = mediaViewModel::saveCustomStream,
+                                onRefreshFeeds = mediaViewModel::refreshAllFeeds,
+                                onToggleLiveSync = mediaViewModel::toggleLiveContentAutoSync,
+                                onSearchQueryChange = mediaViewModel::updateSearchQuery,
+                                onSelectCategory = mediaViewModel::selectCategory,
+                                onSelectArticle = mediaViewModel::selectArticle,
+                                onPlayArticleEnclosure = mediaViewModel::playArticleEnclosure,
+                                onOpenFeedForm = mediaViewModel::openFeedForm,
+                                onDismissFeedForm = mediaViewModel::dismissFeedForm,
+                                onUpdateFeedForm = mediaViewModel::updateFeedForm,
+                                onSaveFeedSource = mediaViewModel::saveContentFeed,
+                                onDeleteFeedSource = mediaViewModel::deleteContentFeed,
+                                onAttachVisualMedia = mediaViewModel::attachVisualMedia,
+                                onAttachDocumentOrMedia = mediaViewModel::attachDocumentOrAudioVideo,
+                                onAttachDirectoryTree = mediaViewModel::attachDirectoryTree,
+                                onInspectAsset = mediaViewModel::inspectAsset,
+                                onShowMessage = mediaViewModel::showStatus
                             )
                         }
                         composable(ROUTE_MEDIA) {
